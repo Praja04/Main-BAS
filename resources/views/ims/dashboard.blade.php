@@ -12,13 +12,13 @@
 @section('content')
     @php
         $user = Auth::user();
-        $displayName = $user?->nama_lengkap ?: ($user?->username ?? 'User');
+        $displayName = $user?->nama_lengkap ?: $user?->username ?? 'User';
     @endphp
 
     <!-- Page Header & Breadcrumb -->
     <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-            <h1 class="text-xl font-bold text-gray-900 dark:text-white">IMS Dashboard</h1>
+            <h1 class="text-xl font-bold text-gray-900 dark:text-white">IMS Dashboard TEST</h1>
             <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
                 Integrated Management System &mdash; Document Control Workspace
             </p>
@@ -52,7 +52,8 @@
                     Selamat datang, {{ $displayName }}
                 </h2>
                 <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    Departemen: <span class="font-medium text-gray-700 dark:text-gray-300">{{ $user?->departemen ?? '-' }}</span>
+                    Departemen: <span
+                        class="font-medium text-gray-700 dark:text-gray-300">{{ $user?->departemen ?? '-' }}</span>
                     &bull;
                     Jabatan: <span class="font-medium text-gray-700 dark:text-gray-300">{{ $user?->jabatan ?? '-' }}</span>
                 </p>
@@ -77,7 +78,8 @@
     <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 md:gap-6">
         <div
             class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
+            <div
+                class="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
                 <x-heroicon-o-document-text class="h-6 w-6" />
             </div>
             <div class="mt-4">
@@ -88,7 +90,8 @@
 
         <div
             class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
+            <div
+                class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
                 <x-heroicon-o-clock class="h-6 w-6" />
             </div>
             <div class="mt-4">
@@ -99,7 +102,8 @@
 
         <div
             class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+            <div
+                class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
                 <x-heroicon-o-check-circle class="h-6 w-6" />
             </div>
             <div class="mt-4">
@@ -110,7 +114,8 @@
 
         <div
             class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400">
+            <div
+                class="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400">
                 <x-heroicon-o-arrow-path class="h-6 w-6" />
             </div>
             <div class="mt-4">
@@ -121,8 +126,7 @@
     </div>
 
     <!-- Recent Requests Table -->
-    <div
-        class="rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+    <div class="rounded-2xl border border-gray-200 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
         <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
             <div>
                 <h3 class="text-base font-semibold text-gray-900 dark:text-white">Pengajuan Terbaru</h3>
@@ -136,7 +140,8 @@
 
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
-                <thead class="bg-gray-50 text-xs font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
+                <thead
+                    class="bg-gray-50 text-xs font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
                     <tr>
                         <th class="px-6 py-3">Req No.</th>
                         <th class="px-6 py-3">Document</th>
@@ -151,7 +156,8 @@
                     @forelse ($recentRequests as $item)
                         @php
                             $badgeClass = match ($item->status) {
-                                'Completed' => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
+                                'Completed'
+                                    => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
                                 'Revision' => 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400',
                                 'Rejected' => 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400',
                                 'In Progress' => 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-400',
@@ -175,7 +181,8 @@
                             </td>
                             <td class="whitespace-nowrap px-6 py-3.5">
                                 @if ($item->current_step_role)
-                                    <span class="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                                    <span
+                                        class="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700 dark:bg-gray-800 dark:text-gray-300">
                                         {{ $item->current_step_role }}
                                     </span>
                                 @else
@@ -183,7 +190,8 @@
                                 @endif
                             </td>
                             <td class="whitespace-nowrap px-6 py-3.5">
-                                <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $badgeClass }}">
+                                <span
+                                    class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $badgeClass }}">
                                     {{ $item->status }}
                                 </span>
                             </td>
@@ -197,7 +205,9 @@
                     @empty
                         <tr>
                             <td colspan="7" class="px-6 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                                Belum ada data pengajuan dokumen. Klik <a href="{{ route('ims.document-control.create') }}" class="font-semibold text-brand-600 hover:underline">Registrasi Dokumen</a> untuk membuat pengajuan pertama.
+                                Belum ada data pengajuan dokumen. Klik <a href="{{ route('ims.document-control.create') }}"
+                                    class="font-semibold text-brand-600 hover:underline">Registrasi Dokumen</a> untuk
+                                membuat pengajuan pertama.
                             </td>
                         </tr>
                     @endforelse
