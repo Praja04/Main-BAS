@@ -156,24 +156,6 @@
                 <span class="sidebar-text truncate">Main-BAS Portal</span>
             </a>
         </li>
-        @if (Auth::user()?->role === 'admin')
-            <li>
-                <a href="{{ route('approval-workflows.index') }}"
-                    class="group menu-item {{ request()->routeIs('approval-workflows.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                    <x-heroicon-o-shield-check
-                        class="h-5 w-5 shrink-0 {{ request()->routeIs('approval-workflows.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}" />
-                    <span class="sidebar-text truncate">Master Approval</span>
-                </a>
-            </li>
-            <li>
-                <a href="{{ route('organization.index') }}"
-                    class="group menu-item {{ request()->routeIs('organization.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
-                    <x-heroicon-o-building-office-2
-                        class="h-5 w-5 shrink-0 {{ request()->routeIs('organization.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}" />
-                    <span class="sidebar-text truncate">Master Dept &amp; Divisi</span>
-                </a>
-            </li>
-        @endif
         <li>
             <a href="{{ route('profile.show') }}"
                 class="group menu-item {{ request()->routeIs('profile.*') ? 'menu-item-active' : 'menu-item-inactive' }}">

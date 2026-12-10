@@ -1,15 +1,9 @@
-@extends('layouts.admin')
+@extends('layouts.app')
 
 @section('title', 'Master Departemen & Divisi / Bagian')
-@section('panel_name', 'Main-BAS Panel')
-@section('panel_subtitle', 'Master Organisasi')
-@section('panel_home_url', route('dashboard.index'))
-
-@section('sidebar_menu')
-    @include('ims.partials.sidebar-menu')
-@endsection
 
 @section('content')
+    <div class="mx-auto max-w-[1440px] px-6 py-8">
     <!-- Page Header & Breadcrumb -->
     <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -304,6 +298,7 @@
                 </div>
             </form>
         </div>
+    </div>
     </div>
 @endsection
 

@@ -1,15 +1,9 @@
-@extends('layouts.admin')
+@extends('layouts.app')
 
 @section('title', 'Master Approval Workflow')
-@section('panel_name', 'Main-BAS Panel')
-@section('panel_subtitle', 'Master Approval Workflow')
-@section('panel_home_url', route('dashboard.index'))
-
-@section('sidebar_menu')
-    @include('ims.partials.sidebar-menu')
-@endsection
 
 @section('content')
+    <div class="mx-auto max-w-[1440px] px-6 py-8">
     <!-- Page Header & Breadcrumb -->
     <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -20,6 +14,14 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
+            <nav aria-label="Breadcrumb" class="hidden sm:block mr-1">
+                <ol class="flex items-center gap-1.5 text-sm">
+                    <li><a href="{{ route('dashboard.index') }}" class="text-gray-500 hover:text-gray-700 dark:text-gray-400">Main-BAS</a></li>
+                    <li class="text-gray-400">/</li>
+                    <li class="font-medium text-gray-800 dark:text-white/90">Master Approval</li>
+                </ol>
+            </nav>
+
             <button type="button" onclick="openSimulatorModal()"
                 class="inline-flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
                 <x-heroicon-o-magnifying-glass class="h-4 w-4" />
@@ -329,6 +331,7 @@
                 </div>
             </div>
         </div>
+    </div>
     </div>
 @endsection
 

@@ -5,7 +5,7 @@
         <meta charset="utf-8" />
         <meta content="width=device-width, initial-scale=1.0" name="viewport" />
         <meta name="csrf-token" content="{{ csrf_token() }}">
-        <title>Main - BAS</title>
+        <title>@yield('title', 'Main - BAS')</title>
         <link rel="icon" href="{{ asset('assets/images/logo/kecap.png') }}" type="image/png">
 
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
@@ -36,6 +36,14 @@
         <!-- Scripts -->
         <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
         <script>
+            if (window.jQuery) {
+                $.ajaxSetup({
+                    headers: {
+                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+                    }
+                });
+            }
+
             document.addEventListener('DOMContentLoaded', function() {
                 // User Menu Toggle
                 const userBtn = document.getElementById('userMenuBtn');
@@ -238,6 +246,7 @@
             });
         </script>
         @yield('scripts')
+        @stack('scripts')
     </body>
 
 </html>

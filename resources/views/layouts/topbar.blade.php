@@ -24,7 +24,7 @@
 
                         <div class="relative" id="userMgmtContainer">
                             <button type="button" id="userMgmtBtn"
-                                class="px-4 py-2 rounded-lg text-sm font-semibold {{ request()->routeIs('users.*') ? 'bg-primary-container text-on-primary-container' : 'text-secondary hover:bg-gray-100' }} transition-all flex items-center gap-2 cursor-pointer">
+                                class="px-4 py-2 rounded-lg text-sm font-semibold {{ request()->routeIs('users.*', 'approval-workflows.*', 'organization.*') ? 'bg-primary-container text-on-primary-container' : 'text-secondary hover:bg-gray-100' }} transition-all flex items-center gap-2 cursor-pointer">
                                 <x-heroicon-o-squares-2x2 class="w-5 h-5" />
                                 Portals
                                 <x-heroicon-o-chevron-down id="userMgmtChevron"
@@ -36,13 +36,13 @@
                                 @if (Auth::user()?->role === 'admin')
                                     <div class="px-4 py-1.5">
                                         <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                                            User Management
+                                            Master Data
                                         </p>
                                     </div>
                                     <a href="{{ route('users.index') }}"
                                         class="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors {{ request()->routeIs('users.*') ? 'bg-primary-container/10 text-primary font-semibold' : 'text-on-surface hover:bg-primary-container/5 hover:text-primary' }}">
                                         <x-heroicon-o-users class="w-5 h-5" />
-                                        Main-BAS Users
+                                        Master User
                                     </a>
                                     <a href="{{ route('approval-workflows.index') }}"
                                         class="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors {{ request()->routeIs('approval-workflows.*') ? 'bg-primary-container/10 text-primary font-semibold' : 'text-on-surface hover:bg-primary-container/5 hover:text-primary' }}">
