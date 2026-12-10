@@ -1,0 +1,995 @@
+<?php
+
+namespace App\Http\Controllers\IMS;
+
+use App\Http\Controllers\Controller;
+use App\Models\IMS\ImsArchiveDocument;
+use App\Models\IMS\ImsDocumentHistory;
+use App\Models\IMS\ImsDocumentRequest;
+use App\Models\IMS\ImsExternalDocument;
+use App\Models\IMS\ImsMasterDocument;
+use App\Services\IMS\DocumentControlService;
+use App\Services\IMS\DocumentHistoryService;
+use App\Services\IMS\MlodImportService;
+use App\Services\OrganizationMasterService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class MlodController extends Controller
+{
+    public function __construct(
+        protected DocumentControlService $service,
+        protected MlodImportService $importService,
+        protected OrganizationMasterService $orgService,
+        protected DocumentHistoryService $historyService
+    ) {
+    }
+
+    protected function authorizeImsUser(): void
+    {
+        abort_unless(
+            $this->service->isDcCenterUser(Auth::user()),
+            403,
+            'Aksi pengelolaan MLOD hanya dapat dilakukan oleh user IMS / DC Center / Admin.'
+        );
+    }
+
+    /**
+     * Display MLOD workspace with tabs: internal, external, archive.
+     */
+    public function index(Request $request)
+    {
+        $canManageMlod = $this->service->isDcCenterUser(Auth::user());
+
+        $tab = $request->query('tab', 'internal');
+        if (!in_array($tab, ['internal', 'external', 'archive'], true)) {
+            $tab = 'internal';
+        }
+
+        $search = trim((string) $request->query('search', ''));
+        $statusFilter = trim((string) $request->query('status', ''));
+
+        $internalQuery = ImsMasterDocument::query()->orderBy('doc_number');
+        if ($tab === 'internal') {
+            if ($search !== '') {
+                $internalQuery->where(function ($q) use ($search) {
+                    $q->where('doc_number', 'like', "%{$search}%")
+                        ->orWhere('doc_title', 'like', "%{$search}%")
+                        ->orWhere('type_of_doc', 'like', "%{$search}%")
+                        ->orWhere('dept', 'like', "%{$search}%")
+                        ->orWhere('pic', 'like', "%{$search}%");
+                });
+            }
+            if ($statusFilter !== '') {
+                $internalQuery->where('status', $statusFilter);
+            }
+        }
+
+        $externalQuery = ImsExternalDocument::query()->orderByDesc('year_of_issue')->orderBy('doc_title');
+        if ($tab === 'external') {
+            if ($search !== '') {
+                $externalQuery->where(function ($q) use ($search) {
+                    $q->where('doc_title', 'like', "%{$search}%")
+                        ->orWhere('source', 'like', "%{$search}%")
+                        ->orWhere('year_of_issue', 'like', "%{$search}%");
+                });
+            }
+            if ($statusFilter !== '') {
+                $externalQuery->where('status', $statusFilter);
+            }
+        }
+
+        $archiveQuery = ImsArchiveDocument::query()->orderByDesc('year')->orderBy('doc_title');
+        if ($tab === 'archive') {
+            if ($search !== '') {
+                $archiveQuery->where(function ($q) use ($search) {
+                    $q->where('doc_title', 'like', "%{$search}%")
+                        ->orWhere('source', 'like', "%{$search}%")
+                        ->orWhere('year', 'like', "%{$search}%");
+                });
+            }
+            if ($statusFilter !== '') {
+                $archiveQuery->where('status', $statusFilter);
+            }
+        }
+
+        return view('ims.document_control.mlod', [
+            'tab' => $tab,
+            'search' => $search,
+            'statusFilter' => $statusFilter,
+            'canManageMlod' => $canManageMlod,
+            'internalDocs' => $internalQuery->paginate(15, ['*'], 'internal_page')->withQueryString(),
+            'externalDocs' => $externalQuery->paginate(15, ['*'], 'external_page')->withQueryString(),
+            'archiveDocs' => $archiveQuery->paginate(15, ['*'], 'archive_page')->withQueryString(),
+            'internalCount' => ImsMasterDocument::count(),
+            'externalCount' => ImsExternalDocument::count(),
+            'archiveCount' => ImsArchiveDocument::count(),
+            'externalOptions' => $canManageMlod
+                ? ImsExternalDocument::orderByDesc('year_of_issue')->get(['id', 'year_of_issue', 'doc_title'])
+                : collect(),
+            'archiveOptions' => $canManageMlod
+                ? ImsArchiveDocument::orderByDesc('year')->get(['id', 'year', 'doc_title'])
+                : collect(),
+            'departments' => $this->orgService->getDepartmentNames(),
+            'divisions' => $this->orgService->getDivisionNames(),
+            'documentTypes' => config('ims.document_types', []),
+        ]);
+    }
+
+    protected function getCounts(): array
+    {
+        return [
+            'internal' => ImsMasterDocument::count(),
+            'external' => ImsExternalDocument::count(),
+            'archive' => ImsArchiveDocument::count(),
+        ];
+    }
+
+    protected function respondResult(Request $request, string $tab, string $message, ?string $warning = null)
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'warning' => $warning,
+                'counts' => $this->getCounts(),
+            ]);
+        }
+
+        $redirect = redirect()
+            ->route('ims.document-control.mlod.index', ['tab' => $tab])
+            ->with('success', $message);
+
+        if ($warning) {
+            $redirect->with('warning', $warning);
+        }
+
+        return $redirect;
+    }
+
+    /**
+     * JSON dataset for MLOD client-side DataTables.
+     */
+    public function data(Request $request, string $tab)
+    {
+        if (!in_array($tab, ['internal', 'external', 'archive'], true)) {
+            abort(404);
+        }
+
+        $canManage = $this->service->isDcCenterUser(Auth::user());
+        $statusFilter = trim((string) $request->query('status', ''));
+
+        if ($tab === 'internal') {
+            $query = ImsMasterDocument::query()->orderBy('doc_number');
+            if ($statusFilter !== '') {
+                $query->where('status', $statusFilter);
+            }
+
+            $docs = $query->get();
+            $docIds = $docs->pluck('id')->all();
+            $docNumbers = $docs->pluck('doc_number')->filter()->unique()->values()->all();
+
+            $relatedRequests = ($docIds !== [] || $docNumbers !== [])
+                ? ImsDocumentRequest::query()
+                    ->where(function ($q) use ($docIds, $docNumbers) {
+                        if ($docIds !== []) {
+                            $q->whereIn('master_document_id', $docIds);
+                        }
+                        if ($docNumbers !== []) {
+                            $q->orWhereIn('doc_number', $docNumbers);
+                        }
+                    })
+                    ->get(['id', 'master_document_id', 'doc_number'])
+                : collect();
+
+            $historyCounts = $docIds !== []
+                ? ImsDocumentHistory::query()
+                    ->whereIn('master_document_id', $docIds)
+                    ->selectRaw('master_document_id, COUNT(*) as aggregate')
+                    ->groupBy('master_document_id')
+                    ->pluck('aggregate', 'master_document_id')
+                : collect();
+
+            $rows = $docs->map(function (ImsMasterDocument $doc) use ($canManage, $relatedRequests, $historyCounts) {
+                $isAktif = in_array($doc->status, ['Aktif', 'Active'], true);
+                $relatedCount = $relatedRequests->filter(
+                    fn (ImsDocumentRequest $req) => (int) $req->master_document_id === (int) $doc->id
+                        || strcasecmp((string) $req->doc_number, (string) $doc->doc_number) === 0
+                )->unique('id')->count();
+
+                $historyCount = (int) ($historyCounts->get($doc->id) ?? 0);
+                if ($historyCount === 0) {
+                    $historyCount = max(1, $relatedCount);
+                }
+
+                return [
+                    'id' => $doc->id,
+                    'doc_number' => $doc->doc_number,
+                    'doc_title' => $doc->doc_title,
+                    'type_of_doc' => $doc->type_of_doc,
+                    'dept' => $doc->dept,
+                    'div' => $doc->div,
+                    'revision_number' => $doc->revision_number,
+                    'issue_date' => $doc->issue_date?->format('Y-m-d'),
+                    'issue_date_formatted' => $doc->issue_date?->format('d M Y') ?? '-',
+                    'revision_date' => $doc->revision_date?->format('Y-m-d'),
+                    'revision_date_formatted' => $doc->revision_date?->format('d M Y') ?? '-',
+                    'status' => $isAktif ? 'Aktif' : 'Tidak Aktif',
+                    'pic' => $doc->pic,
+                    'has_file' => (bool) $doc->file_path,
+                    'view_url' => $doc->file_path ? route('ims.document-control.mlod.internal.view', $doc) : null,
+                    'download_url' => $doc->file_path ? route('ims.document-control.mlod.internal.download', $doc) : null,
+                    'history_url' => route('ims.document-control.mlod.internal.history', $doc),
+                    'history_count' => $historyCount,
+                    'update_url' => $canManage ? route('ims.document-control.mlod.internal.update', $doc) : null,
+                    'delete_url' => $canManage ? route('ims.document-control.mlod.internal.destroy', $doc) : null,
+                    'related_requests_count' => $relatedCount,
+                ];
+            })->values();
+        } elseif ($tab === 'external') {
+            $query = ImsExternalDocument::query()->orderByDesc('year_of_issue')->orderBy('doc_title');
+            if ($statusFilter !== '') {
+                $query->where('status', $statusFilter);
+            }
+
+            $rows = $query->get()->map(fn (ImsExternalDocument $doc) => [
+                'id' => $doc->id,
+                'year_of_issue' => $doc->year_of_issue,
+                'doc_title' => $doc->doc_title,
+                'source' => $doc->source,
+                'status' => $doc->status,
+                'has_file' => (bool) $doc->file_path,
+                'download_url' => $doc->file_path ? route('ims.document-control.mlod.external.download', $doc) : null,
+                'update_url' => $canManage ? route('ims.document-control.mlod.external.update', $doc) : null,
+                'delete_url' => $canManage ? route('ims.document-control.mlod.external.destroy', $doc) : null,
+            ])->values();
+        } else {
+            $query = ImsArchiveDocument::query()->orderByDesc('year')->orderBy('doc_title');
+            if ($statusFilter !== '') {
+                $query->where('status', $statusFilter);
+            }
+
+            $rows = $query->get()->map(fn (ImsArchiveDocument $doc) => [
+                'id' => $doc->id,
+                'year' => $doc->year,
+                'doc_title' => $doc->doc_title,
+                'source' => $doc->source,
+                'status' => $doc->status,
+                'has_file' => (bool) $doc->file_path,
+                'download_url' => $doc->file_path ? route('ims.document-control.mlod.archive.download', $doc) : null,
+                'update_url' => $canManage ? route('ims.document-control.mlod.archive.update', $doc) : null,
+                'delete_url' => $canManage ? route('ims.document-control.mlod.archive.destroy', $doc) : null,
+            ])->values();
+        }
+
+        return response()->json([
+            'data' => $rows,
+            'counts' => $this->getCounts(),
+            'can_manage' => $canManage,
+        ]);
+    }
+
+    // ==================== MLOD INTERNAL ====================
+
+    public function storeInternal(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'doc_number' => ['required', 'string', 'max:100', 'unique:ims_master_documents,doc_number'],
+            'doc_title' => ['required', 'string', 'max:255'],
+            'type_of_doc' => ['required', 'string', Rule::in(config('ims.document_types', []))],
+            'dept' => ['required', 'string', 'max:100'],
+            'div' => ['required', 'string', 'max:100'],
+            'revision_number' => ['required', 'integer', 'min:0', 'max:999'],
+            'issue_date' => ['nullable', 'date'],
+            'revision_date' => ['nullable', 'date'],
+            'status' => ['required', 'string', Rule::in(['Aktif', 'Tidak Aktif'])],
+            'pic' => ['nullable', 'string', 'max:255'],
+            'file_upload' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+        ]);
+
+        $filePath = null;
+        $originalName = null;
+        if ($request->hasFile('file_upload')) {
+            $file = $request->file('file_upload');
+            $originalName = $file->getClientOriginalName();
+            $filePath = $file->storeAs('ims/mlod/internal', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+        }
+
+        $doc = ImsMasterDocument::create([
+            'doc_number' => $validated['doc_number'],
+            'doc_title' => $validated['doc_title'],
+            'type_of_doc' => $validated['type_of_doc'],
+            'dept' => $validated['dept'],
+            'div' => $validated['div'],
+            'revision_number' => $validated['revision_number'],
+            'issue_date' => $validated['issue_date'] ?? null,
+            'revision_date' => $validated['revision_date'] ?? null,
+            'effective_date' => $validated['revision_date'] ?? $validated['issue_date'] ?? now()->toDateString(),
+            'status' => $validated['status'],
+            'pic' => $validated['pic'] ?? null,
+            'file_path' => $filePath,
+            'original_file_name' => $originalName,
+        ]);
+
+        $this->historyService->recordManualChange(
+            $doc,
+            'Created',
+            'MLOD Manual',
+            Auth::user(),
+            null,
+            'Dokumen ditambahkan manual di MLOD Internal.'
+        );
+
+        return $this->respondResult($request, 'internal', "Dokumen internal {$validated['doc_number']} berhasil ditambahkan ke MLOD.");
+    }
+
+    public function updateInternal(Request $request, ImsMasterDocument $document)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'doc_number' => ['required', 'string', 'max:100', Rule::unique('ims_master_documents', 'doc_number')->ignore($document->id)],
+            'doc_title' => ['required', 'string', 'max:255'],
+            'type_of_doc' => ['required', 'string', Rule::in(config('ims.document_types', []))],
+            'dept' => ['required', 'string', 'max:100'],
+            'div' => ['required', 'string', 'max:100'],
+            'revision_number' => ['required', 'integer', 'min:0', 'max:999'],
+            'issue_date' => ['nullable', 'date'],
+            'revision_date' => ['nullable', 'date'],
+            'status' => ['required', 'string', Rule::in(['Aktif', 'Tidak Aktif'])],
+            'pic' => ['nullable', 'string', 'max:255'],
+            'file_upload' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+        ]);
+
+        $previousSnapshot = $this->historyService->snapshot($document);
+
+        if ($request->hasFile('file_upload')) {
+            $oldPath = $document->file_path;
+            if ($oldPath && Storage::disk('public')->exists($oldPath)) {
+                $referencedInHistory = ImsDocumentHistory::where('file_path', $oldPath)->exists()
+                    || ImsDocumentRequest::where('file_path', $oldPath)->exists();
+                if (!$referencedInHistory) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            }
+            $file = $request->file('file_upload');
+            $originalName = $file->getClientOriginalName();
+            $document->file_path = $file->storeAs('ims/mlod/internal', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+            $document->original_file_name = $originalName;
+        }
+
+        $document->fill([
+            'doc_number' => $validated['doc_number'],
+            'doc_title' => $validated['doc_title'],
+            'type_of_doc' => $validated['type_of_doc'],
+            'dept' => $validated['dept'],
+            'div' => $validated['div'],
+            'revision_number' => $validated['revision_number'],
+            'issue_date' => $validated['issue_date'] ?? null,
+            'revision_date' => $validated['revision_date'] ?? null,
+            'status' => $validated['status'],
+            'pic' => $validated['pic'] ?? null,
+        ]);
+        $document->save();
+
+        $this->historyService->recordManualChange(
+            $document->fresh(),
+            'Updated',
+            'MLOD Manual',
+            Auth::user(),
+            $previousSnapshot,
+            'Metadata / file dokumen diperbarui melalui Edit MLOD.'
+        );
+
+        return $this->respondResult($request, 'internal', "Dokumen internal {$document->doc_number} berhasil diperbarui.");
+    }
+
+    public function destroyInternal(Request $request, ImsMasterDocument $document)
+    {
+        $this->authorizeImsUser();
+
+        $docNumber = $document->doc_number;
+        $candidateFiles = [];
+        $deletedRequestsCount = 0;
+
+        DB::transaction(function () use ($document, &$candidateFiles, &$deletedRequestsCount) {
+            if ($document->file_path) {
+                $candidateFiles[] = $document->file_path;
+            }
+
+            $historyFiles = $document->histories()
+                ->whereNotNull('file_path')
+                ->pluck('file_path')
+                ->all();
+            $candidateFiles = array_merge($candidateFiles, $historyFiles);
+
+            $relatedRequests = ImsDocumentRequest::query()
+                ->where('master_document_id', $document->id)
+                ->orWhere('doc_number', $document->doc_number)
+                ->get();
+
+            foreach ($relatedRequests as $docRequest) {
+                if ($docRequest->file_path) {
+                    $candidateFiles[] = $docRequest->file_path;
+                }
+                $docRequest->delete();
+                $deletedRequestsCount++;
+            }
+
+            $document->delete();
+        });
+
+        foreach (array_unique(array_filter($candidateFiles)) as $path) {
+            $stillReferenced = ImsMasterDocument::where('file_path', $path)->exists()
+                || ImsDocumentRequest::where('file_path', $path)->exists()
+                || ImsDocumentHistory::where('file_path', $path)->exists();
+
+            if (!$stillReferenced && Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+            }
+        }
+
+        $message = $deletedRequestsCount > 0
+            ? "Dokumen internal {$docNumber} beserta {$deletedRequestsCount} data transaksi registrasi (RFD) terkait berhasil dihapus."
+            : "Dokumen internal {$docNumber} berhasil dihapus.";
+
+        return $this->respondResult($request, 'internal', $message);
+    }
+
+    public function internalHistory(ImsMasterDocument $document)
+    {
+        $isAktif = in_array($document->status, ['Aktif', 'Active'], true);
+
+        return response()->json([
+            'document' => [
+                'id' => $document->id,
+                'doc_number' => $document->doc_number,
+                'doc_title' => $document->doc_title,
+                'type_of_doc' => $document->type_of_doc,
+                'dept' => $document->dept,
+                'div' => $document->div,
+                'revision_number' => (int) ($document->revision_number ?? 0),
+                'issue_date_formatted' => $document->issue_date?->format('d M Y') ?? '-',
+                'revision_date_formatted' => $document->revision_date?->format('d M Y') ?? '-',
+                'status' => $isAktif ? 'Aktif' : 'Tidak Aktif',
+            ],
+            'history' => $this->historyService->getTimelineForDocument($document),
+        ]);
+    }
+
+    public function viewHistoryFile(ImsDocumentHistory $history)
+    {
+        if (!$history->file_path || !Storage::disk('public')->exists($history->file_path)) {
+            abort(404, 'File versi historis tidak ditemukan.');
+        }
+
+        $fullPath = Storage::disk('public')->path($history->file_path);
+        $filename = $history->original_file_name ?: ($history->doc_number . '-rev' . $history->revision_number . '.pdf');
+
+        return response()->file($fullPath, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . addslashes($filename) . '"',
+        ]);
+    }
+
+    public function downloadHistoryFile(ImsDocumentHistory $history)
+    {
+        if (!$history->file_path || !Storage::disk('public')->exists($history->file_path)) {
+            abort(404, 'File versi historis tidak ditemukan.');
+        }
+
+        $filename = $history->original_file_name ?: (str_replace(['/', '\\'], '-', $history->doc_number) . '-rev' . $history->revision_number . '.pdf');
+
+        return Storage::disk('public')->download($history->file_path, $filename);
+    }
+
+    public function viewInternalFile(ImsMasterDocument $document)
+    {
+        if (!$document->file_path || !Storage::disk('public')->exists($document->file_path)) {
+            abort(404, 'File dokumen tidak ditemukan.');
+        }
+
+        $fullPath = Storage::disk('public')->path($document->file_path);
+        $filename = $document->original_file_name ?: ($document->doc_number . '.pdf');
+
+        return response()->file($fullPath, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . addslashes($filename) . '"',
+        ]);
+    }
+
+    public function downloadInternalFile(ImsMasterDocument $document)
+    {
+        if (!$document->file_path || !Storage::disk('public')->exists($document->file_path)) {
+            abort(404, 'File dokumen tidak ditemukan.');
+        }
+
+        $filename = $document->original_file_name ?: (str_replace(['/', '\\'], '-', $document->doc_number) . '.pdf');
+
+        return Storage::disk('public')->download($document->file_path, $filename);
+    }
+
+    public function exportInternal(Request $request)
+    {
+        $query = ImsMasterDocument::query()->orderBy('doc_number');
+        if ($search = trim((string) $request->query('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('doc_number', 'like', "%{$search}%")
+                    ->orWhere('doc_title', 'like', "%{$search}%")
+                    ->orWhere('dept', 'like', "%{$search}%");
+            });
+        }
+        $status = trim((string) $request->query('status', ''));
+        if ($status !== '') {
+            $query->where('status', $status);
+        }
+
+        $rows = $query->get();
+        $filename = 'mlod-internal-' . now()->format('Ymd') . '.pdf';
+
+        return Pdf::loadView('ims.pdf.mlod-internal', compact('rows', 'status'))
+            ->setPaper('a4', 'landscape')
+            ->download($filename);
+    }
+
+    // ==================== MLOD EXTERNAL ====================
+
+    public function storeExternal(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'year_of_issue' => ['required', 'integer', 'min:1900', 'max:2100'],
+            'doc_title' => ['required', 'string'],
+            'source' => ['required', 'string', 'max:255'],
+            'status' => ['required', 'string', Rule::in(['Aktif', 'Tidak Aktif'])],
+            'file_upload' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+        ]);
+
+        $filePath = null;
+        $originalName = null;
+        if ($request->hasFile('file_upload')) {
+            $file = $request->file('file_upload');
+            $originalName = $file->getClientOriginalName();
+            $filePath = $file->storeAs('ims/mlod/external', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+        }
+
+        ImsExternalDocument::create([
+            'year_of_issue' => $validated['year_of_issue'],
+            'doc_title' => $validated['doc_title'],
+            'source' => $validated['source'],
+            'status' => $validated['status'],
+            'file_path' => $filePath,
+            'original_file_name' => $originalName,
+            'created_by' => Auth::id(),
+            'updated_by' => Auth::id(),
+        ]);
+
+        return $this->respondResult($request, 'external', 'Dokumen eksternal berhasil ditambahkan.');
+    }
+
+    public function updateExternal(Request $request, ImsExternalDocument $document)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'year_of_issue' => ['required', 'integer', 'min:1900', 'max:2100'],
+            'doc_title' => ['required', 'string'],
+            'source' => ['required', 'string', 'max:255'],
+            'status' => ['required', 'string', Rule::in(['Aktif', 'Tidak Aktif'])],
+            'file_upload' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+        ]);
+
+        if ($request->hasFile('file_upload')) {
+            if ($document->file_path && Storage::disk('public')->exists($document->file_path)) {
+                Storage::disk('public')->delete($document->file_path);
+            }
+            $file = $request->file('file_upload');
+            $originalName = $file->getClientOriginalName();
+            $document->file_path = $file->storeAs('ims/mlod/external', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+            $document->original_file_name = $originalName;
+        }
+
+        $document->fill([
+            'year_of_issue' => $validated['year_of_issue'],
+            'doc_title' => $validated['doc_title'],
+            'source' => $validated['source'],
+            'status' => $validated['status'],
+            'updated_by' => Auth::id(),
+        ]);
+        $document->save();
+
+        return $this->respondResult($request, 'external', 'Dokumen eksternal berhasil diperbarui.');
+    }
+
+    public function uploadExternalFile(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'document_id' => ['required', 'integer', 'exists:ims_external_documents,id'],
+            'file_upload' => ['required', 'file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+        ]);
+
+        $document = ImsExternalDocument::findOrFail($validated['document_id']);
+        if ($document->file_path && Storage::disk('public')->exists($document->file_path)) {
+            Storage::disk('public')->delete($document->file_path);
+        }
+
+        $file = $request->file('file_upload');
+        $originalName = $file->getClientOriginalName();
+        $document->update([
+            'file_path' => $file->storeAs('ims/mlod/external', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public'),
+            'original_file_name' => $originalName,
+            'updated_by' => Auth::id(),
+        ]);
+
+        return $this->respondResult($request, 'external', 'File dokumen eksternal berhasil diunggah.');
+    }
+
+    public function downloadExternalFile(ImsExternalDocument $document)
+    {
+        if (!$document->file_path || !Storage::disk('public')->exists($document->file_path)) {
+            abort(404, 'File dokumen eksternal belum diunggah.');
+        }
+
+        $filename = $document->original_file_name ?: ('external-' . $document->id . '.pdf');
+
+        return Storage::disk('public')->download($document->file_path, $filename);
+    }
+
+    public function destroyExternal(Request $request, ImsExternalDocument $document)
+    {
+        $this->authorizeImsUser();
+
+        if ($document->file_path && Storage::disk('public')->exists($document->file_path)) {
+            Storage::disk('public')->delete($document->file_path);
+        }
+        $document->delete();
+
+        return $this->respondResult($request, 'external', 'Dokumen eksternal berhasil dihapus.');
+    }
+
+    public function exportExternal(Request $request)
+    {
+        $query = ImsExternalDocument::query()->orderByDesc('year_of_issue')->orderBy('doc_title');
+        if ($search = trim((string) $request->query('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('doc_title', 'like', "%{$search}%")
+                    ->orWhere('source', 'like', "%{$search}%");
+            });
+        }
+        if ($status = trim((string) $request->query('status', ''))) {
+            $query->where('status', $status);
+        }
+
+        $rows = $query->get();
+        $filename = 'mlod-external-' . now()->format('Ymd') . '.pdf';
+
+        return Pdf::loadView('ims.pdf.mlod-external', compact('rows'))
+            ->setPaper('a4', 'portrait')
+            ->download($filename);
+    }
+
+    // ==================== ARCHIVE ====================
+
+    public function storeArchive(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'year' => ['required', 'integer', 'min:1900', 'max:2100'],
+            'doc_title' => ['required', 'string'],
+            'source' => ['required', 'string', 'max:255'],
+            'status' => ['required', 'string', Rule::in(['Tersimpan', 'Sudah dimusnahkan', 'Tidak Aktif'])],
+            'file_upload' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+        ]);
+
+        $filePath = null;
+        $originalName = null;
+        if ($request->hasFile('file_upload')) {
+            $file = $request->file('file_upload');
+            $originalName = $file->getClientOriginalName();
+            $filePath = $file->storeAs('ims/mlod/archive', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+        }
+
+        ImsArchiveDocument::create([
+            'year' => $validated['year'],
+            'doc_title' => $validated['doc_title'],
+            'source' => $validated['source'],
+            'status' => $validated['status'],
+            'file_path' => $filePath,
+            'original_file_name' => $originalName,
+            'created_by' => Auth::id(),
+            'updated_by' => Auth::id(),
+        ]);
+
+        return $this->respondResult($request, 'archive', 'Data Archive berhasil ditambahkan.');
+    }
+
+    public function updateArchive(Request $request, ImsArchiveDocument $document)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'year' => ['required', 'integer', 'min:1900', 'max:2100'],
+            'doc_title' => ['required', 'string'],
+            'source' => ['required', 'string', 'max:255'],
+            'status' => ['required', 'string', Rule::in(['Tersimpan', 'Sudah dimusnahkan', 'Tidak Aktif'])],
+            'file_upload' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+        ]);
+
+        if ($request->hasFile('file_upload')) {
+            if ($document->file_path && Storage::disk('public')->exists($document->file_path)) {
+                Storage::disk('public')->delete($document->file_path);
+            }
+            $file = $request->file('file_upload');
+            $originalName = $file->getClientOriginalName();
+            $document->file_path = $file->storeAs('ims/mlod/archive', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+            $document->original_file_name = $originalName;
+        }
+
+        $document->fill([
+            'year' => $validated['year'],
+            'doc_title' => $validated['doc_title'],
+            'source' => $validated['source'],
+            'status' => $validated['status'],
+            'updated_by' => Auth::id(),
+        ]);
+        $document->save();
+
+        return $this->respondResult($request, 'archive', 'Data Archive berhasil diperbarui.');
+    }
+
+    public function uploadArchiveFile(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'document_id' => ['required', 'integer', 'exists:ims_archive_documents,id'],
+            'file_upload' => ['required', 'file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+        ]);
+
+        $document = ImsArchiveDocument::findOrFail($validated['document_id']);
+        if ($document->file_path && Storage::disk('public')->exists($document->file_path)) {
+            Storage::disk('public')->delete($document->file_path);
+        }
+
+        $file = $request->file('file_upload');
+        $originalName = $file->getClientOriginalName();
+        $document->update([
+            'file_path' => $file->storeAs('ims/mlod/archive', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public'),
+            'original_file_name' => $originalName,
+            'updated_by' => Auth::id(),
+        ]);
+
+        return $this->respondResult($request, 'archive', 'File Archive berhasil diunggah.');
+    }
+
+    public function downloadArchiveFile(ImsArchiveDocument $document)
+    {
+        if (!$document->file_path || !Storage::disk('public')->exists($document->file_path)) {
+            abort(404, 'File archive belum diunggah.');
+        }
+
+        $filename = $document->original_file_name ?: ('archive-' . $document->id . '.pdf');
+
+        return Storage::disk('public')->download($document->file_path, $filename);
+    }
+
+    public function destroyArchive(Request $request, ImsArchiveDocument $document)
+    {
+        $this->authorizeImsUser();
+
+        if ($document->file_path && Storage::disk('public')->exists($document->file_path)) {
+            Storage::disk('public')->delete($document->file_path);
+        }
+        $document->delete();
+
+        return $this->respondResult($request, 'archive', 'Data Archive berhasil dihapus.');
+    }
+
+    public function exportArchive(Request $request)
+    {
+        $query = ImsArchiveDocument::query()->orderByDesc('year')->orderBy('doc_title');
+        if ($search = trim((string) $request->query('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('doc_title', 'like', "%{$search}%")
+                    ->orWhere('source', 'like', "%{$search}%");
+            });
+        }
+        if ($status = trim((string) $request->query('status', ''))) {
+            $query->where('status', $status);
+        }
+
+        $rows = $query->get();
+        $filename = 'mlod-archive-' . now()->format('Ymd') . '.pdf';
+
+        return Pdf::loadView('ims.pdf.mlod-archive', compact('rows'))
+            ->setPaper('a4', 'portrait')
+            ->download($filename);
+    }
+
+    // ==================== BULK IMPORT & BULK UPLOAD ====================
+
+    public function downloadTemplate(string $tab): StreamedResponse
+    {
+        $this->authorizeImsUser();
+
+        if (!in_array($tab, ['internal', 'external', 'archive'], true)) {
+            abort(404);
+        }
+
+        $filename = "template-mlod-{$tab}.csv";
+
+        return response()->streamDownload(function () use ($tab) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            if ($tab === 'internal') {
+                fputcsv($handle, ['Doc. Number', 'Doc. Title', 'Type of Doc', 'Dept', 'Div', 'Versi', 'Issue Date', 'Revision Date', 'Usage Status', 'PIC']);
+                fputcsv($handle, ['BAS/MNL/01', 'MANUAL HALAL', 'Manual', 'IMS', 'Corporate Support', '4', '2019-09-02', '2025-03-18', 'Aktif', 'Danti']);
+            } elseif ($tab === 'external') {
+                fputcsv($handle, ['Year Of Issue', 'Doc. Title', 'Source', 'Status']);
+                fputcsv($handle, ['2018', 'ISO 22000:2018 Food safety management systems', 'ISO', 'Aktif']);
+            } else {
+                fputcsv($handle, ['Year', 'Doc. Title', 'Source', 'Status']);
+                fputcsv($handle, ['2016', 'Nota Transfer internal WSP', 'WRH', 'Tersimpan']);
+            }
+
+            fclose($handle);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function importInternal(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $request->validate([
+            'import_file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:10240'],
+        ]);
+
+        $res = $this->importService->importInternal($request->file('import_file'), Auth::user());
+
+        return $this->respondResult(
+            $request,
+            'internal',
+            "Import MLOD Internal selesai: {$res['created']} baru, {$res['updated']} diperbarui, {$res['skipped']} dilewati."
+        );
+    }
+
+    public function bulkUploadInternalFiles(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $request->validate([
+            'files' => ['required', 'array', 'min:1'],
+            'files.*' => ['file', 'mimes:pdf', 'max:10240'],
+        ]);
+
+        $res = $this->importService->bulkUploadInternalFiles($request->file('files'), Auth::user());
+        $warning = !empty($res['unmatched'])
+            ? 'File berikut tidak cocok dengan Doc. Number mana pun di MLOD Internal: ' . implode(', ', $res['unmatched'])
+            : null;
+
+        return $this->respondResult(
+            $request,
+            'internal',
+            "{$res['matched']} file PDF berhasil dicocokkan & diunggah ke MLOD Internal.",
+            $warning
+        );
+    }
+
+    public function importExternal(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $request->validate([
+            'import_file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:10240'],
+        ]);
+
+        $res = $this->importService->importExternal($request->file('import_file'), (int) Auth::id());
+
+        return $this->respondResult(
+            $request,
+            'external',
+            "Import MLOD External selesai: {$res['created']} baru, {$res['updated']} diperbarui, {$res['skipped']} dilewati."
+        );
+    }
+
+    public function bulkUploadExternalFiles(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'files' => ['required', 'array', 'min:1'],
+            'files.*' => ['file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+            'year_of_issue' => ['required', 'integer', 'min:1900', 'max:2100'],
+            'source' => ['required', 'string', 'max:255'],
+            'status' => ['required', 'string', Rule::in(['Aktif', 'Tidak Aktif'])],
+            'auto_create' => ['nullable', 'boolean'],
+        ]);
+
+        $res = $this->importService->bulkUploadExternalFiles(
+            $request->file('files'),
+            [
+                'year_of_issue' => (int) $validated['year_of_issue'],
+                'source' => $validated['source'],
+                'status' => $validated['status'],
+                'auto_create' => $request->boolean('auto_create'),
+            ],
+            (int) Auth::id()
+        );
+
+        $warning = !empty($res['skipped'])
+            ? 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped'])
+            : null;
+
+        return $this->respondResult(
+            $request,
+            'external',
+            "Upload massal MLOD External selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
+            $warning
+        );
+    }
+
+    public function importArchive(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $request->validate([
+            'import_file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:10240'],
+        ]);
+
+        $res = $this->importService->importArchive($request->file('import_file'), (int) Auth::id());
+
+        return $this->respondResult(
+            $request,
+            'archive',
+            "Import Archive selesai: {$res['created']} baru, {$res['updated']} diperbarui, {$res['skipped']} dilewati."
+        );
+    }
+
+    public function bulkUploadArchiveFiles(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $validated = $request->validate([
+            'files' => ['required', 'array', 'min:1'],
+            'files.*' => ['file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+            'year' => ['required', 'integer', 'min:1900', 'max:2100'],
+            'source' => ['required', 'string', 'max:255'],
+            'status' => ['required', 'string', Rule::in(['Tersimpan', 'Sudah dimusnahkan', 'Tidak Aktif'])],
+            'auto_create' => ['nullable', 'boolean'],
+        ]);
+
+        $res = $this->importService->bulkUploadArchiveFiles(
+            $request->file('files'),
+            [
+                'year' => (int) $validated['year'],
+                'source' => $validated['source'],
+                'status' => $validated['status'],
+                'auto_create' => $request->boolean('auto_create'),
+            ],
+            (int) Auth::id()
+        );
+
+        $warning = !empty($res['skipped'])
+            ? 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped'])
+            : null;
+
+        return $this->respondResult(
+            $request,
+            'archive',
+            "Upload massal Archive selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
+            $warning
+        );
+    }
+}

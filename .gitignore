@@ -20,3 +20,6 @@ yarn-error.log
 Dockerfile
 docker-compose.yml
 GEMINI.md
+deploy.sh
+.dockerignore
+docker

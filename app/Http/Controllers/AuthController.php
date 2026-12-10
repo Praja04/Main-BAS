@@ -5,18 +5,24 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Session;
-use App\Models\User;
-use App\Services\PortalTokenService;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Str;
+use App\Models\User;
+use App\Services\OrganizationMasterService;
+use App\Services\PortalTokenService;
+use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
     protected PortalTokenService $portalTokenService;
+    protected OrganizationMasterService $orgService;
 
-    public function __construct(PortalTokenService $portalTokenService)
+    public function __construct(PortalTokenService $portalTokenService, OrganizationMasterService $orgService)
     {
         $this->portalTokenService = $portalTokenService;
+        $this->orgService = $orgService;
     }
 
     /**
@@ -42,7 +48,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Proses login.
+     * Proses login dengan rate limiting (maksimal 5x gagal per menit per username + IP).
      */
     public function login(Request $request)
     {
@@ -51,16 +57,44 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
+        $maxAttempts = 5;
+        $decaySeconds = 60;
+        $throttleKey = Str::transliterate(Str::lower(trim((string) $request->username))) . '|' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, $maxAttempts)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            Log::warning('Login rate limit exceeded', [
+                'username' => $request->username,
+                'ip' => $request->ip(),
+                'retry_after' => $seconds,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => "Terlalu banyak percobaan login. Silakan coba lagi dalam {$seconds} detik.",
+                'retry_after' => $seconds,
+            ], 429)->header('Retry-After', (string) $seconds);
+        }
+
         $user = User::where('username', $request->username)
             ->orWhere('nik', $request->username)
             ->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
+            RateLimiter::hit($throttleKey, $decaySeconds);
+            $remaining = RateLimiter::remaining($throttleKey, $maxAttempts);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Username atau password salah.',
+                'message' => $remaining > 0
+                    ? "Username atau password salah. Sisa percobaan: {$remaining} kali."
+                    : 'Username atau password salah. Batas percobaan tercapai, silakan tunggu 1 menit sebelum mencoba lagi.',
+                'remaining_attempts' => $remaining,
             ], 401);
         }
+
+        RateLimiter::clear($throttleKey);
 
         Auth::login($user);
         $request->session()->regenerate();
@@ -114,12 +148,19 @@ class AuthController extends Controller
 
     public function manage_user()
     {
-        return view('user.manage_user');
+        return view('user.manage_user', [
+            'departments' => $this->orgService->getDepartmentNames(),
+            'divisions' => $this->orgService->getDivisionNames(),
+            'divisionItems' => $this->orgService->getActiveDivisions(),
+            'jabatanOptions' => config('ims.jabatan_options', []),
+        ]);
     }
 
     public function getUsers()
     {
-        $users = User::select('id', 'username', 'nama_lengkap', 'jabatan', 'role', 'email', 'nik', 'image', 'created_at', 'departemen', 'bagian')->get();
+        $users = User::select('id', 'username', 'nama_lengkap', 'jabatan', 'role', 'email', 'nik', 'image', 'created_at', 'departemen', 'bagian')
+            ->orderByDesc('id')
+            ->get();
 
         return response()->json($users);
     }
@@ -127,34 +168,39 @@ class AuthController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'username'     => 'required|unique:users',
-            'nama_lengkap' => 'required',
-            'password'     => 'required|min:6',
-            'email'        => 'required|email',
-            'jabatan'      => 'required',
+            'username'     => 'required|string|max:255|unique:users,username',
+            'nama_lengkap' => 'required|string|max:255',
+            'password'     => 'required|string|min:6',
+            'email'        => 'required|email|max:255',
+            'jabatan'      => ['required', 'string', Rule::in(array_keys(config('ims.jabatan_options', [])))],
             'role'         => 'required|in:admin,user',
-            'nik'          => 'required',
-            'departemen' => 'required',
-            'bagian'     => 'required',
-            'image'      => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
+            'nik'          => 'required|string|max:50',
+            'departemen'   => ['required', 'string', Rule::in($this->orgService->getDepartmentNames())],
+            'bagian'       => ['required', 'string', Rule::in($this->orgService->getDivisionNames())],
+            'image'        => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
         ]);
 
         $imageName = null;
         if ($request->hasFile('image')) {
+            $uploadDir = public_path('uploads/users');
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
             $imageName = time() . '.' . $request->image->extension();
-            $request->image->move(public_path('uploads/users'), $imageName);
+            $request->image->move($uploadDir, $imageName);
         }
 
         User::create([
-            'username'   => $request->username,
-            'password'   => bcrypt($request->password),
-            'email'      => $request->email,
-            'nik'        => $request->nik,
-            'jabatan'    => $request->jabatan,
-            'role'       => $request->role,
-            'departemen' => $request->departemen,
-            'bagian'     => $request->bagian,
-            'image'      => $imageName,
+            'username'     => $request->username,
+            'nama_lengkap' => $request->nama_lengkap,
+            'password'     => bcrypt($request->password),
+            'email'        => $request->email,
+            'nik'          => $request->nik,
+            'jabatan'      => $request->jabatan,
+            'role'         => $request->role,
+            'departemen'   => $request->departemen,
+            'bagian'       => $request->bagian,
+            'image'        => $imageName,
         ]);
 
         return response()->json(['success' => 'User created successfully.']);
@@ -169,37 +215,43 @@ class AuthController extends Controller
     public function update(Request $request, $id)
     {
         $request->validate([
-            'username'   => 'required|unique:users,username,' . $id,
-            'email'      => 'required|email',
-            'jabatan'    => 'required',
-            'role'       => 'required|in:admin,user',
-            'nik'        => 'required',
-            'departemen' => 'required',
-            'bagian'     => 'required',
-            'password'   => 'nullable|min:6',
-            'image'      => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
+            'username'     => 'required|string|max:255|unique:users,username,' . $id,
+            'nama_lengkap' => 'required|string|max:255',
+            'email'        => 'required|email|max:255',
+            'jabatan'      => ['required', 'string', Rule::in(array_keys(config('ims.jabatan_options', [])))],
+            'role'         => 'required|in:admin,user',
+            'nik'          => 'required|string|max:50',
+            'departemen'   => ['required', 'string', Rule::in($this->orgService->getDepartmentNames())],
+            'bagian'       => ['required', 'string', Rule::in($this->orgService->getDivisionNames())],
+            'password'     => 'nullable|string|min:6',
+            'image'        => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
         ]);
 
         $user = User::findOrFail($id);
 
         if ($request->hasFile('image')) {
-            if ($user->image && file_exists(public_path('uploads/users/' . $user->image))) {
-                unlink(public_path('uploads/users/' . $user->image));
+            $uploadDir = public_path('uploads/users');
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
             }
-            $imageName  = time() . '.' . $request->image->extension();
-            $request->image->move(public_path('uploads/users'), $imageName);
+            if ($user->image && file_exists($uploadDir . '/' . $user->image)) {
+                unlink($uploadDir . '/' . $user->image);
+            }
+            $imageName = time() . '.' . $request->image->extension();
+            $request->image->move($uploadDir, $imageName);
             $user->image = $imageName;
         }
 
         $user->update([
-            'username'   => $request->username,
-            'email'      => $request->email,
-            'jabatan'    => $request->jabatan,
-            'role'       => $request->role,
-            'nik'        => $request->nik,
-            'departemen' => $request->departemen,
-            'bagian'     => $request->bagian,
-            'password'   => $request->password ? bcrypt($request->password) : $user->password,
+            'username'     => $request->username,
+            'nama_lengkap' => $request->nama_lengkap,
+            'email'        => $request->email,
+            'jabatan'      => $request->jabatan,
+            'role'         => $request->role,
+            'nik'          => $request->nik,
+            'departemen'   => $request->departemen,
+            'bagian'       => $request->bagian,
+            'password'     => $request->password ? bcrypt($request->password) : $user->password,
         ]);
 
         return response()->json(['success' => 'User updated successfully.']);

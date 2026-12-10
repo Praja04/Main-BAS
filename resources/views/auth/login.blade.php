@@ -18,7 +18,7 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
 
 <body class="bg-[#F5F7F9] font-body-md text-on-surface flex flex-col min-h-screen relative">
@@ -46,13 +46,19 @@
                 <p class="text-secondary font-body-md">Sign in to access your operations dashboard.</p>
             </div>
 
+            @if (session('status') || session('message'))
+                <div class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700 relative z-10">
+                    {{ session('status') ?? session('message') }}
+                </div>
+            @endif
+
             <form id="loginForm" class="flex flex-col gap-5 relative z-10">
                 <!-- Username -->
                 <div>
                     <label for="username" class="block font-label-bold text-on-surface mb-2">Username / NIK</label>
                     <div class="relative">
                         <x-heroicon-o-user class="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input type="text" id="username" name="username" class="w-full pl-12 pr-4 py-3 rounded-xl border border-gray-300 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 outline-none transition-all bg-white/80 backdrop-blur-sm shadow-inner" placeholder="Enter your username or NIK" required>
+                        <input type="text" id="username" name="username" tabindex="1" autofocus class="w-full pl-12 pr-4 py-3 rounded-xl border border-gray-300 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 outline-none transition-all bg-white/80 backdrop-blur-sm shadow-inner" placeholder="Enter your username or NIK" required>
                     </div>
                 </div>
 
@@ -60,12 +66,12 @@
                 <div>
                     <div class="flex justify-between items-center mb-2">
                         <label for="password" class="block font-label-bold text-on-surface">Password</label>
-                        <a href="{{ route('password.request') }}" class="text-xs text-primary-container hover:underline font-semibold">Forgot Password?</a>
+                        <a href="{{ route('password.request') }}" tabindex="4" class="text-xs text-primary-container hover:underline font-semibold">Forgot Password?</a>
                     </div>
                     <div class="relative">
                         <x-heroicon-o-lock-closed class="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input type="password" id="password" name="password" class="w-full pl-12 pr-12 py-3 rounded-xl border border-gray-300 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 outline-none transition-all bg-white/80 backdrop-blur-sm shadow-inner" placeholder="Enter your password" required>
-                        <button type="button" id="togglePassword" class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-primary-container transition-colors focus:outline-none">
+                        <input type="password" id="password" name="password" tabindex="2" class="w-full pl-12 pr-12 py-3 rounded-xl border border-gray-300 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 outline-none transition-all bg-white/80 backdrop-blur-sm shadow-inner" placeholder="Enter your password" required>
+                        <button type="button" id="togglePassword" tabindex="-1" class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-primary-container transition-colors focus:outline-none">
                             <x-heroicon-o-eye-slash id="eyeSlashIcon" class="w-5 h-5" />
                             <x-heroicon-o-eye id="eyeIcon" class="w-5 h-5 hidden" />
                         </button>
@@ -73,8 +79,8 @@
                 </div>
 
                 <!-- Submit Button -->
-                <button type="submit" class="w-full bg-primary-container text-on-primary-container px-8 py-4 rounded-xl font-label-bold text-label-bold flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all active:scale-95 mt-4 group cursor-pointer">
-                    Login
+                <button type="submit" id="loginSubmitBtn" tabindex="3" class="w-full bg-primary-container text-on-primary-container px-8 py-4 rounded-xl font-label-bold text-label-bold flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all active:scale-95 mt-4 group cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                    <span id="loginSubmitText">Login</span>
                     <x-heroicon-o-arrow-right-on-rectangle class="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </button>
             </form>
@@ -114,6 +120,31 @@
 
         // Login Form Submit
         $(document).ready(function() {
+            $('#username').trigger('focus');
+            let lockoutTimer = null;
+
+            function startLockoutCountdown(seconds) {
+                const $btn = $('#loginSubmitBtn');
+                const $label = $('#loginSubmitText');
+                let remaining = parseInt(seconds, 10) || 60;
+
+                if (lockoutTimer) clearInterval(lockoutTimer);
+                $btn.prop('disabled', true);
+                $label.text(`Tunggu ${remaining} detik...`);
+
+                lockoutTimer = setInterval(function() {
+                    remaining--;
+                    if (remaining <= 0) {
+                        clearInterval(lockoutTimer);
+                        lockoutTimer = null;
+                        $btn.prop('disabled', false);
+                        $label.text('Login');
+                    } else {
+                        $label.text(`Tunggu ${remaining} detik...`);
+                    }
+                }, 1000);
+            }
+
             $('#loginForm').submit(function(e) {
                 e.preventDefault();
 
@@ -158,11 +189,19 @@
                     error: function(xhr) {
                         Swal.close();
 
-                        if (xhr.status === 401) {
+                        if (xhr.status === 429) {
+                            const retryAfter = xhr.responseJSON?.retry_after || 60;
+                            startLockoutCountdown(retryAfter);
+                            Swal.fire({
+                                icon: 'warning',
+                                title: 'Terlalu Banyak Percobaan!',
+                                text: xhr.responseJSON?.message || `Silakan coba lagi dalam ${retryAfter} detik.`
+                            });
+                        } else if (xhr.status === 401) {
                             Swal.fire({
                                 icon: 'error',
-                                title: 'Unauthorized!',
-                                text: 'Username atau password salah.'
+                                title: 'Login Gagal!',
+                                text: xhr.responseJSON?.message || 'Username atau password salah.'
                             });
                         } else if (xhr.status === 403) {
                             Swal.fire({

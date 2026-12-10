@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="shortcut icon" href="{{ asset('assets/images/logo/kecap.png') }}">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
 
 <body class="bg-[#F5F7F9] font-body-md text-on-surface flex flex-col min-h-screen relative">
@@ -38,7 +38,7 @@
                     <label for="email" class="block font-label-bold text-on-surface mb-2">Email Address</label>
                     <div class="relative">
                         <x-heroicon-o-envelope class="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input type="email" id="email" name="email" value="{{ old('email', $email ?? '') }}" class="w-full pl-12 pr-4 py-3 rounded-xl border border-gray-300 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 outline-none transition-all bg-white/80 backdrop-blur-sm shadow-inner" placeholder="Enter your email" required autofocus>
+                        <input type="email" id="email" name="email" value="{{ old('email', $email ?? '') }}" class="w-full pl-12 pr-4 py-3 rounded-xl border border-gray-300 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 outline-none transition-all bg-white/80 backdrop-blur-sm shadow-inner" placeholder="Enter your email" required {{ empty(old('email', $email ?? '')) ? 'autofocus' : '' }}>
                     </div>
                 </div>
 
@@ -46,7 +46,7 @@
                     <label for="password" class="block font-label-bold text-on-surface mb-2">New Password</label>
                     <div class="relative">
                         <x-heroicon-o-lock-closed class="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input type="password" id="password" name="password" class="w-full pl-12 pr-4 py-3 rounded-xl border border-gray-300 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 outline-none transition-all bg-white/80 backdrop-blur-sm shadow-inner" placeholder="New password" required>
+                        <input type="password" id="password" name="password" class="w-full pl-12 pr-4 py-3 rounded-xl border border-gray-300 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 outline-none transition-all bg-white/80 backdrop-blur-sm shadow-inner" placeholder="New password" required {{ !empty(old('email', $email ?? '')) ? 'autofocus' : '' }}>
                     </div>
                 </div>
 

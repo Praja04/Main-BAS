@@ -2,7 +2,11 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\Facades\URL;
+use App\Models\IMS\ImsNotification;
+use App\Services\IMS\DocumentControlService;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -20,8 +24,25 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {
-        //     URL::forceScheme('https');
-        // }
+        View::composer(['layouts.admin.topbar', 'layouts.topbar'], function ($view) {
+            $notifications = collect();
+            $unreadCount = 0;
+
+            try {
+                $user = Auth::user();
+
+                if ($user && Schema::hasTable('ims_notifications')) {
+                    $notifications = ImsNotification::forUser($user)->latest()->take(15)->get();
+                    $unreadCount = ImsNotification::forUser($user)->where('is_read', false)->count();
+                }
+            } catch (\Throwable $e) {
+                // Ignore if database/table is not ready during bootstrap
+            }
+
+            $view->with([
+                'imsNotifications' => $notifications,
+                'imsUnreadNotifCount' => $unreadCount,
+            ]);
+        });
     }
 }

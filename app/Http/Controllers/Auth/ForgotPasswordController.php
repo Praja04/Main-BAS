@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use App\Jobs\SendResetPasswordEmailJob;
 use App\Models\User;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 
 class ForgotPasswordController extends Controller
 {
@@ -19,30 +21,52 @@ class ForgotPasswordController extends Controller
 
     public function sendResetLinkEmail(Request $request)
     {
-        $request->validate(['email' => 'required|email']);
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+        ], [
+            'email.required' => 'Alamat email wajib diisi.',
+            'email.email' => 'Format alamat email tidak valid.',
+        ]);
 
-        $user = User::where('email', $request->email)->first();
+        $email = trim((string) $validated['email']);
+        $user = User::where('email', $email)->first();
 
         if (!$user) {
-            return back()->withErrors(['email' => 'We can\'t find a user with that email address.']);
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => 'Akun dengan alamat email tersebut tidak ditemukan.']);
         }
 
         $token = Str::random(64);
+        $expireMinutes = (int) config('auth.passwords.users.expire', 60);
 
         DB::table('password_reset_tokens')->updateOrInsert(
-            ['email' => $request->email],
+            ['email' => $user->email],
             [
-                'email' => $request->email,
-                'token' => $token,
-                'created_at' => now()
+                'email' => $user->email,
+                'token' => Hash::make($token),
+                'created_at' => now(),
             ]
         );
 
-        // Here you would normally send an email. 
-        // For now, we'll just redirect with a message.
-        // If mail is configured, you can use:
-        // Mail::to($user->email)->send(new \App\Mail\ResetPasswordMail($token));
+        $resetUrl = route('password.reset', [
+            'token' => $token,
+            'email' => $user->email,
+        ]);
 
-        return back()->with('status', 'We have emailed your password reset link! (Note: Email sending is not fully configured, token: ' . $token . ')');
+        try {
+            SendResetPasswordEmailJob::dispatch($user, $resetUrl, $expireMinutes);
+        } catch (Throwable $e) {
+            Log::error('Gagal memasukkan job email reset password ke antrean.', [
+                'email' => $user->email,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => 'Gagal memproses pengiriman email reset password. Silakan coba beberapa saat lagi.']);
+        }
+
+        return back()->with('status', 'Link reset password telah dijadwalkan untuk dikirim ke email Anda. Silakan cek kotak masuk atau folder spam.');
     }
 }

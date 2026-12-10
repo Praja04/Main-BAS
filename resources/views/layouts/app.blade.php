@@ -15,12 +15,10 @@
         <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet"
             type="text/css" />
 
-        <!-- jQuery should be included before DataTables -->
+        <!-- jQuery -->
         <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-        <link href="https://cdn.datatables.net/1.13.7/css/jquery.dataTables.min.css" rel="stylesheet" type="text/css" />
-        <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
 
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        <link rel="stylesheet" href="{{ asset('css/app.css') }}">
         @yield('styles')
     </head>
 
@@ -42,24 +40,44 @@
                 // User Menu Toggle
                 const userBtn = document.getElementById('userMenuBtn');
                 const userMenu = document.getElementById('userMenuDropdown');
+                const notifBtn = document.getElementById('notifBtn');
+                const notifMenu = document.getElementById('notifDropdown');
+                const userMgmtBtn = document.getElementById('userMgmtBtn');
+                const userMgmtMenu = document.getElementById('userMgmtDropdown');
+                const userMgmtChevron = document.getElementById('userMgmtChevron');
+
+                function closeUserMgmt() {
+                    if (userMgmtMenu) userMgmtMenu.classList.add('hidden');
+                    if (userMgmtChevron) userMgmtChevron.classList.remove('rotate-180');
+                }
+
+                if (userMgmtBtn && userMgmtMenu) {
+                    userMgmtBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const willOpen = userMgmtMenu.classList.contains('hidden');
+                        userMgmtMenu.classList.toggle('hidden');
+                        if (userMgmtChevron) userMgmtChevron.classList.toggle('rotate-180', willOpen);
+                        if (userMenu) userMenu.classList.add('hidden');
+                        if (notifMenu) notifMenu.classList.add('hidden');
+                    });
+                }
 
                 if (userBtn && userMenu) {
                     userBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
                         userMenu.classList.toggle('hidden');
                         if (notifMenu) notifMenu.classList.add('hidden');
+                        closeUserMgmt();
                     });
                 }
 
                 // Notifications Toggle
-                const notifBtn = document.getElementById('notifBtn');
-                const notifMenu = document.getElementById('notifDropdown');
-
                 if (notifBtn && notifMenu) {
                     notifBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
                         notifMenu.classList.toggle('hidden');
                         if (userMenu) userMenu.classList.add('hidden');
+                        closeUserMgmt();
                         if (!notifMenu.classList.contains('hidden')) {
                             fetchNotifications();
                         }
@@ -73,81 +91,145 @@
                     if (notifMenu && !notifMenu.contains(e.target) && !notifBtn.contains(e.target)) {
                         notifMenu.classList.add('hidden');
                     }
+                    if (userMgmtMenu && userMgmtBtn && !userMgmtMenu.contains(e.target) && !userMgmtBtn.contains(e.target)) {
+                        closeUserMgmt();
+                    }
                 });
 
-                // Fetch Notifications Logic
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        if (userMenu) userMenu.classList.add('hidden');
+                        if (notifMenu) notifMenu.classList.add('hidden');
+                        closeUserMgmt();
+                    }
+                });
+
+                function escNotifHtml(str) {
+                    return String(str ?? '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
+                }
+
+                // Fetch Notifications Logic (IMS user notifications + Warehouse)
                 function fetchNotifications() {
                     $.ajax({
-                        url: "{{ route('notifications.warehouse') }}",
+                        url: "{{ route('notifications.all') }}",
                         method: 'GET',
                         success: function(res) {
-                            if (res.success && res.data) {
-                                renderNotifications(res.data);
+                            if (res && res.success && Array.isArray(res.data)) {
+                                renderNotifications(
+                                    res.data,
+                                    res.unread_count ?? 0,
+                                    res.ims_unread_count ?? 0,
+                                    res.ims_total_count ?? 0
+                                );
                             }
                         },
-                        error: function(err) {
-                            console.error('Failed to fetch warehouse notifications', err);
+                        error: function() {
+                            // Pertahankan tampilan server-side jika polling gagal
                         }
                     });
                 }
 
-                function renderNotifications(data) {
+                function renderNotifications(data, totalUnread, imsUnread, imsTotal) {
                     const list = document.getElementById('notifList');
                     const badge = document.getElementById('notifBadge');
                     const countSpan = document.getElementById('notifCount');
+                    const readAllForm = document.getElementById('notifReadAllForm');
+                    const deleteAllForm = document.getElementById('notifDeleteAllForm');
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
-                    const unread = data.filter(n => !n.is_read);
+                    const unreadCount = typeof totalUnread === 'number'
+                        ? totalUnread
+                        : data.filter(n => !n.is_read).length;
 
-                    if (unread.length > 0) {
+                    if (unreadCount > 0) {
+                        badge.textContent = unreadCount > 9 ? '9+' : String(unreadCount);
                         badge.classList.remove('hidden');
-                        countSpan.textContent = `${unread.length} New`;
+                        countSpan.textContent = `${unreadCount} Baru`;
                         countSpan.classList.remove('hidden');
                     } else {
                         badge.classList.add('hidden');
                         countSpan.classList.add('hidden');
                     }
 
+                    if (readAllForm) {
+                        readAllForm.classList.toggle('hidden', (imsUnread ?? unreadCount) <= 0);
+                    }
+
+                    if (deleteAllForm) {
+                        deleteAllForm.classList.toggle('hidden', (imsTotal ?? 0) <= 0);
+                    }
+
                     if (data.length === 0) {
                         list.innerHTML = `
-                            <div class="py-12 px-4 text-center">
-                                <div class="w-12 h-12 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-3">
-                                    <span class="material-symbols-outlined text-gray-300" style="font-size: 24px;">notifications_none</span>
+                            <div class="px-4 py-8 text-center">
+                                <div class="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-gray-100">
+                                    <svg class="h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.143 17.082a24.248 24.248 0 0 0 3.844.148m-3.844-.148a23.856 23.856 0 0 1-5.455-1.31 8.964 8.964 0 0 0 2.3-5.542m3.155 6.852a3 3 0 0 0 5.667 1.97m1.965-2.277L21 21m-4.225-4.225a23.81 23.81 0 0 0 3.536-1.003A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6.53 6.53m10.245 10.245L6.53 6.53M3 3l3.53 3.53" />
+                                    </svg>
                                 </div>
-                                <p class="text-xs text-gray-400">No notifications found</p>
+                                <p class="text-xs text-gray-500">Belum ada notifikasi</p>
                             </div>
                         `;
                         return;
                     }
 
-                    let html = '';
-                    data.forEach(n => {
-                        // Gunakan bridge SSO agar user otomatis login ke warehouse
-                        const redirectBaseUrl = "{{ route('portal.redirect.get', 'warehouse') }}";
-                        const fullUrl = `${redirectBaseUrl}?redirect=${encodeURIComponent(n.url)}`;
+                    list.innerHTML = data.map(n => {
+                        const dotCls = !n.is_read ? 'bg-brand-500' : 'bg-gray-300';
+                        const rowBg = !n.is_read ? 'bg-brand-50/40' : '';
+                        const rolePill = n.target_role
+                            ? `<span class="mt-0.5 inline-flex rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700">${escNotifHtml(n.target_role)}</span>`
+                            : '';
 
-                        const icon = n.type === 'barang_baru' ? 'inventory_2' : 'notifications';
-                        const iconColor = n.type === 'barang_baru' ? 'text-orange-500' : 'text-blue-500';
-                        const bgColor = n.type === 'barang_baru' ? 'bg-orange-50' : 'bg-blue-50';
+                        const body = `
+                            <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotCls}"></span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="truncate text-xs font-semibold text-gray-900">${escNotifHtml(n.title)}</p>
+                                    <span class="shrink-0 text-[10px] text-gray-400">${escNotifHtml(n.created_at_human)}</span>
+                                </div>
+                                ${rolePill}
+                                <p class="mt-0.5 line-clamp-2 text-xs text-gray-500">${escNotifHtml(n.message)}</p>
+                            </div>
+                        `;
 
-                        html += `
-                            <a href="${fullUrl}" target="_blank" class="flex gap-3 px-4 py-4 hover:bg-gray-50/80 transition-all ${!n.is_read ? 'bg-blue-50/20' : ''}">
-                                <div class="flex-shrink-0 relative">
-                                    <div class="w-9 h-9 rounded-xl ${bgColor} flex items-center justify-center">
-                                        <x-heroicon-o-bell class="w-6 h-6" />
-                                    </div>
-                                    ${!n.is_read ? '<span class="absolute -top-0.5 -right-0.5 w-2 h-2 bg-blue-500 rounded-full border-2 border-white"></span>' : ''}
+                        if (n.source === 'ims' && n.read_url) {
+                            const deleteForm = n.delete_url
+                                ? `<form method="POST" action="${escNotifHtml(n.delete_url)}" class="shrink-0 pr-3 pt-3">
+                                       <input type="hidden" name="_token" value="${escNotifHtml(csrfToken)}">
+                                       <input type="hidden" name="_method" value="DELETE">
+                                       <button type="submit" title="Hapus notifikasi" aria-label="Hapus notifikasi"
+                                           class="rounded-lg p-1 text-gray-400 hover:bg-red-50 hover:text-red-600 cursor-pointer">
+                                           <svg class="h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                               <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                           </svg>
+                                       </button>
+                                   </form>`
+                                : '';
+
+                            return `
+                                <div class="flex items-start transition-colors hover:bg-gray-50 ${rowBg}">
+                                    <form method="POST" action="${escNotifHtml(n.read_url)}" class="min-w-0 flex-1">
+                                        <input type="hidden" name="_token" value="${escNotifHtml(csrfToken)}">
+                                        <button type="submit" class="flex w-full items-start gap-3 px-4 py-3 text-left cursor-pointer">
+                                            ${body}
+                                        </button>
+                                    </form>
+                                    ${deleteForm}
                                 </div>
-                                <div class="flex-grow min-w-0">
-                                    <div class="flex justify-between items-start mb-0.5">
-                                        <p class="text-[12px] font-bold text-gray-900 truncate pr-2">${n.title}</p>
-                                        <span class="text-[10px] text-gray-400 whitespace-nowrap">${n.created_at_human}</span>
-                                    </div>
-                                    <p class="text-[11px] text-gray-600 leading-snug line-clamp-2">${n.message}</p>
-                                </div>
+                            `;
+                        }
+
+                        return `
+                            <a href="${escNotifHtml(n.url)}" target="_blank" class="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-50 ${rowBg}">
+                                ${body}
                             </a>
                         `;
-                    });
-                    list.innerHTML = html;
+                    }).join('');
                 }
 
                 // Initial fetch and interval

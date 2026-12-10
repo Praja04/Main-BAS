@@ -1,0 +1,727 @@
+<?php
+
+namespace App\Services\IMS;
+
+use App\Models\IMS\ImsArchiveDocument;
+use App\Models\IMS\ImsDocumentHistory;
+use App\Models\IMS\ImsDocumentRequest;
+use App\Models\IMS\ImsExternalDocument;
+use App\Models\IMS\ImsMasterDocument;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use SimpleXMLElement;
+use ZipArchive;
+
+class MlodImportService
+{
+    public function __construct(protected DocumentHistoryService $historyService)
+    {
+    }
+    /**
+     * Parse an uploaded .csv or .xlsx file into normalized associative rows.
+     *
+     * @return array<int, array<string, string>>
+     */
+    public function parseSpreadsheet(UploadedFile $file): array
+    {
+        $ext = strtolower($file->getClientOriginalExtension());
+        $path = $file->getRealPath();
+
+        $rawRows = $ext === 'xlsx'
+            ? $this->readXlsxRows($path)
+            : $this->readCsvRows($path);
+
+        if (count($rawRows) < 2) {
+            return [];
+        }
+
+        $headers = array_map(
+            fn ($h) => $this->normalizeHeader((string) $h),
+            $rawRows[0]
+        );
+
+        $rows = [];
+        for ($i = 1, $len = count($rawRows); $i < $len; $i++) {
+            $raw = $rawRows[$i];
+            $assoc = [];
+            $hasValue = false;
+
+            foreach ($headers as $colIdx => $key) {
+                if ($key === '') {
+                    continue;
+                }
+                $val = trim((string) ($raw[$colIdx] ?? ''));
+                if ($val !== '') {
+                    $hasValue = true;
+                }
+                $assoc[$key] = $val;
+            }
+
+            if ($hasValue) {
+                $rows[] = $assoc;
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Import or update MLOD Internal records from CSV/XLSX.
+     *
+     * @return array{created: int, updated: int, skipped: int}
+     */
+    public function importInternal(UploadedFile $file, ?User $actor = null): array
+    {
+        $rows = $this->parseSpreadsheet($file);
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+
+        DB::transaction(function () use ($rows, $actor, &$created, &$updated, &$skipped) {
+            foreach ($rows as $row) {
+                $docNumber = $this->firstNonEmpty($row, ['docnumber', 'nodokumen', 'nomor']);
+                $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
+
+                if ($docNumber === '' || $docTitle === '') {
+                    $skipped++;
+                    continue;
+                }
+
+                $typeRaw = $this->firstNonEmpty($row, ['typeofdoc', 'type', 'jenisdokumen']) ?: 'SOP';
+                $typeOfDoc = $this->normalizeTypeOfDoc($typeRaw);
+                $dept = $this->firstNonEmpty($row, ['dept', 'departemen']) ?: null;
+                $div = $this->firstNonEmpty($row, ['div', 'divisi']) ?: null;
+                $versiRaw = $this->firstNonEmpty($row, ['versi', 'revision', 'revisionnumber', 'rev']);
+                $revisionNumber = is_numeric($versiRaw) ? max(0, (int) $versiRaw) : 0;
+
+                $issueDate = $this->parseDate($this->firstNonEmpty($row, ['issuedate', 'tglterbit']));
+                $revisionDate = $this->parseDate($this->firstNonEmpty($row, ['revisiondate', 'tglrevisi']));
+                $statusRaw = $this->firstNonEmpty($row, ['usagestatus', 'status', 'statusdoc']);
+                $status = $this->normalizeAktifStatus($statusRaw);
+                $pic = $this->firstNonEmpty($row, ['pic', 'name', 'nama']) ?: null;
+
+                $existing = ImsMasterDocument::where('doc_number', $docNumber)->first();
+                $previousSnapshot = $existing ? $this->historyService->snapshot($existing) : null;
+
+                $payload = [
+                    'doc_number' => $docNumber,
+                    'doc_title' => $docTitle,
+                    'type_of_doc' => $typeOfDoc,
+                    'dept' => $dept,
+                    'div' => $div,
+                    'revision_number' => $revisionNumber,
+                    'issue_date' => $issueDate,
+                    'revision_date' => $revisionDate,
+                    'effective_date' => $revisionDate ?? $issueDate ?? now()->toDateString(),
+                    'status' => $status,
+                    'pic' => $pic,
+                ];
+
+                if ($existing) {
+                    $existing->update($payload);
+                    $this->historyService->recordManualChange(
+                        $existing->fresh(),
+                        'Imported',
+                        'MLOD Import',
+                        $actor,
+                        $previousSnapshot,
+                        'Diperbarui melalui Import Excel/CSV.'
+                    );
+                    $updated++;
+                } else {
+                    $createdDoc = ImsMasterDocument::create($payload);
+                    $this->historyService->recordManualChange(
+                        $createdDoc,
+                        'Imported',
+                        'MLOD Import',
+                        $actor,
+                        null,
+                        'Ditambahkan melalui Import Excel/CSV.'
+                    );
+                    $created++;
+                }
+            }
+        });
+
+        return compact('created', 'updated', 'skipped');
+    }
+
+    /**
+     * Import or update MLOD External records from CSV/XLSX.
+     *
+     * @return array{created: int, updated: int, skipped: int}
+     */
+    public function importExternal(UploadedFile $file, int $userId): array
+    {
+        $rows = $this->parseSpreadsheet($file);
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+
+        DB::transaction(function () use ($rows, $userId, &$created, &$updated, &$skipped) {
+            foreach ($rows as $row) {
+                $yearRaw = $this->firstNonEmpty($row, ['yearofissue', 'year', 'tahun']);
+                $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
+                $source = $this->firstNonEmpty($row, ['source', 'sumber']);
+
+                if (!is_numeric($yearRaw) || $docTitle === '' || $source === '') {
+                    $skipped++;
+                    continue;
+                }
+
+                $year = (int) $yearRaw;
+                if ($year < 1900 || $year > 2100) {
+                    $skipped++;
+                    continue;
+                }
+
+                $status = $this->normalizeAktifStatus($this->firstNonEmpty($row, ['status']));
+
+                $existing = ImsExternalDocument::where('year_of_issue', $year)
+                    ->where('source', $source)
+                    ->where('doc_title', $docTitle)
+                    ->first();
+
+                if ($existing) {
+                    $existing->update([
+                        'status' => $status,
+                        'updated_by' => $userId,
+                    ]);
+                    $updated++;
+                } else {
+                    ImsExternalDocument::create([
+                        'year_of_issue' => $year,
+                        'doc_title' => $docTitle,
+                        'source' => $source,
+                        'status' => $status,
+                        'created_by' => $userId,
+                        'updated_by' => $userId,
+                    ]);
+                    $created++;
+                }
+            }
+        });
+
+        return compact('created', 'updated', 'skipped');
+    }
+
+    /**
+     * Import or update Archive records from CSV/XLSX.
+     *
+     * @return array{created: int, updated: int, skipped: int}
+     */
+    public function importArchive(UploadedFile $file, int $userId): array
+    {
+        $rows = $this->parseSpreadsheet($file);
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+
+        DB::transaction(function () use ($rows, $userId, &$created, &$updated, &$skipped) {
+            foreach ($rows as $row) {
+                $yearRaw = $this->firstNonEmpty($row, ['year', 'yearofissue', 'tahun']);
+                $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
+                $source = $this->firstNonEmpty($row, ['source', 'sumber', 'dept']);
+
+                if (!is_numeric($yearRaw) || $docTitle === '' || $source === '') {
+                    $skipped++;
+                    continue;
+                }
+
+                $year = (int) $yearRaw;
+                if ($year < 1900 || $year > 2100) {
+                    $skipped++;
+                    continue;
+                }
+
+                $status = $this->normalizeArchiveStatus($this->firstNonEmpty($row, ['status']));
+
+                $existing = ImsArchiveDocument::where('year', $year)
+                    ->where('source', $source)
+                    ->where('doc_title', $docTitle)
+                    ->first();
+
+                if ($existing) {
+                    $existing->update([
+                        'status' => $status,
+                        'updated_by' => $userId,
+                    ]);
+                    $updated++;
+                } else {
+                    ImsArchiveDocument::create([
+                        'year' => $year,
+                        'doc_title' => $docTitle,
+                        'source' => $source,
+                        'status' => $status,
+                        'created_by' => $userId,
+                        'updated_by' => $userId,
+                    ]);
+                    $created++;
+                }
+            }
+        });
+
+        return compact('created', 'updated', 'skipped');
+    }
+
+    /**
+     * Bulk upload PDF files to MLOD Internal, matching filenames to doc_number.
+     *
+     * @param  array<int, UploadedFile>  $files
+     * @return array{matched: int, unmatched: array<int, string>}
+     */
+    public function bulkUploadInternalFiles(array $files, ?User $actor = null): array
+    {
+        $docs = ImsMasterDocument::all()
+            ->map(function ($doc) {
+                return [
+                    'doc' => $doc,
+                    'norm' => $this->normalizeIdentifier($doc->doc_number),
+                ];
+            })
+            ->filter(fn ($item) => $item['norm'] !== '')
+            ->sortByDesc(fn ($item) => strlen($item['norm']))
+            ->values();
+
+        $matched = 0;
+        $unmatched = [];
+
+        foreach ($files as $file) {
+            $originalName = $file->getClientOriginalName();
+            $baseName = pathinfo($originalName, PATHINFO_FILENAME);
+            $fileNorm = $this->normalizeIdentifier($baseName);
+
+            if ($fileNorm === '') {
+                $unmatched[] = $originalName;
+                continue;
+            }
+
+            $match = $docs->first(fn ($item) => $item['norm'] === $fileNorm)
+                ?? $docs->first(fn ($item) => str_starts_with($fileNorm, $item['norm']));
+
+            if (!$match) {
+                $unmatched[] = $originalName;
+                continue;
+            }
+
+            /** @var ImsMasterDocument $doc */
+            $doc = $match['doc'];
+            $previousSnapshot = $this->historyService->snapshot($doc);
+            $oldPath = $doc->file_path;
+
+            if ($oldPath && Storage::disk('public')->exists($oldPath)) {
+                $referencedInHistory = ImsDocumentHistory::where('file_path', $oldPath)->exists()
+                    || ImsDocumentRequest::where('file_path', $oldPath)->exists();
+                if (!$referencedInHistory) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            }
+
+            $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+            $path = $file->storeAs('ims/mlod/internal', $storedName, 'public');
+
+            $doc->update([
+                'file_path' => $path,
+                'original_file_name' => $originalName,
+            ]);
+
+            $this->historyService->recordManualChange(
+                $doc->fresh(),
+                'File Uploaded',
+                'MLOD Bulk Upload',
+                $actor,
+                $previousSnapshot,
+                "File PDF diunggah massal: {$originalName}"
+            );
+
+            $matched++;
+        }
+
+        return compact('matched', 'unmatched');
+    }
+
+    /**
+     * Bulk upload files to MLOD External (match by title or auto-create new rows).
+     *
+     * @param  array<int, UploadedFile>  $files
+     * @param  array{year_of_issue: int, source: string, status: string, auto_create: bool}  $defaults
+     * @return array{matched: int, created: int, skipped: array<int, string>}
+     */
+    public function bulkUploadExternalFiles(array $files, array $defaults, int $userId): array
+    {
+        $existingDocs = ImsExternalDocument::all()->keyBy(
+            fn ($d) => $this->normalizeIdentifier($d->doc_title)
+        );
+
+        $matched = 0;
+        $created = 0;
+        $skipped = [];
+
+        foreach ($files as $file) {
+            $originalName = $file->getClientOriginalName();
+            $baseTitle = trim((string) pathinfo($originalName, PATHINFO_FILENAME));
+            $normTitle = $this->normalizeIdentifier($baseTitle);
+
+            $existing = $normTitle !== '' ? ($existingDocs[$normTitle] ?? null) : null;
+
+            if ($existing) {
+                if ($existing->file_path && Storage::disk('public')->exists($existing->file_path)) {
+                    Storage::disk('public')->delete($existing->file_path);
+                }
+                $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+                $path = $file->storeAs('ims/mlod/external', $storedName, 'public');
+
+                $existing->update([
+                    'file_path' => $path,
+                    'original_file_name' => $originalName,
+                    'updated_by' => $userId,
+                ]);
+                $matched++;
+            } elseif (!empty($defaults['auto_create']) && $baseTitle !== '') {
+                $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+                $path = $file->storeAs('ims/mlod/external', $storedName, 'public');
+
+                $newDoc = ImsExternalDocument::create([
+                    'year_of_issue' => (int) $defaults['year_of_issue'],
+                    'doc_title' => $baseTitle,
+                    'source' => $defaults['source'],
+                    'status' => $defaults['status'],
+                    'file_path' => $path,
+                    'original_file_name' => $originalName,
+                    'created_by' => $userId,
+                    'updated_by' => $userId,
+                ]);
+                $existingDocs[$normTitle] = $newDoc;
+                $created++;
+            } else {
+                $skipped[] = $originalName;
+            }
+        }
+
+        return compact('matched', 'created', 'skipped');
+    }
+
+    /**
+     * Bulk upload files to Archive (match by title or auto-create new rows).
+     *
+     * @param  array<int, UploadedFile>  $files
+     * @param  array{year: int, source: string, status: string, auto_create: bool}  $defaults
+     * @return array{matched: int, created: int, skipped: array<int, string>}
+     */
+    public function bulkUploadArchiveFiles(array $files, array $defaults, int $userId): array
+    {
+        $existingDocs = ImsArchiveDocument::all()->keyBy(
+            fn ($d) => $this->normalizeIdentifier($d->doc_title)
+        );
+
+        $matched = 0;
+        $created = 0;
+        $skipped = [];
+
+        foreach ($files as $file) {
+            $originalName = $file->getClientOriginalName();
+            $baseTitle = trim((string) pathinfo($originalName, PATHINFO_FILENAME));
+            $normTitle = $this->normalizeIdentifier($baseTitle);
+
+            $existing = $normTitle !== '' ? ($existingDocs[$normTitle] ?? null) : null;
+
+            if ($existing) {
+                if ($existing->file_path && Storage::disk('public')->exists($existing->file_path)) {
+                    Storage::disk('public')->delete($existing->file_path);
+                }
+                $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+                $path = $file->storeAs('ims/mlod/archive', $storedName, 'public');
+
+                $existing->update([
+                    'file_path' => $path,
+                    'original_file_name' => $originalName,
+                    'updated_by' => $userId,
+                ]);
+                $matched++;
+            } elseif (!empty($defaults['auto_create']) && $baseTitle !== '') {
+                $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+                $path = $file->storeAs('ims/mlod/archive', $storedName, 'public');
+
+                $newDoc = ImsArchiveDocument::create([
+                    'year' => (int) $defaults['year'],
+                    'doc_title' => $baseTitle,
+                    'source' => $defaults['source'],
+                    'status' => $defaults['status'],
+                    'file_path' => $path,
+                    'original_file_name' => $originalName,
+                    'created_by' => $userId,
+                    'updated_by' => $userId,
+                ]);
+                $existingDocs[$normTitle] = $newDoc;
+                $created++;
+            } else {
+                $skipped[] = $originalName;
+            }
+        }
+
+        return compact('matched', 'created', 'skipped');
+    }
+
+    /**
+     * @return array<int, array<int, string>>
+     */
+    protected function readCsvRows(string $path): array
+    {
+        $handle = fopen($path, 'rb');
+        if ($handle === false) {
+            return [];
+        }
+
+        $firstLine = fgets($handle);
+        if ($firstLine === false) {
+            fclose($handle);
+            return [];
+        }
+
+        $firstLineClean = ltrim($firstLine, "\xEF\xBB\xBF");
+        $delimiter = substr_count($firstLineClean, ';') > substr_count($firstLineClean, ',') ? ';' : ',';
+
+        rewind($handle);
+        $rows = [];
+        $lineNo = 0;
+
+        while (($data = fgetcsv($handle, 0, $delimiter)) !== false) {
+            if ($lineNo === 0 && isset($data[0])) {
+                $data[0] = preg_replace('/^\xEF\xBB\xBF/', '', $data[0]);
+            }
+            $rows[] = array_map(fn ($v) => trim((string) $v), $data);
+            $lineNo++;
+        }
+
+        fclose($handle);
+
+        return $rows;
+    }
+
+    /**
+     * @return array<int, array<int, string>>
+     */
+    protected function readXlsxRows(string $path): array
+    {
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            return [];
+        }
+
+        $sharedStrings = [];
+        $sharedXmlStr = $zip->getFromName('xl/sharedStrings.xml');
+        if ($sharedXmlStr !== false) {
+            $sharedXml = @simplexml_load_string($sharedXmlStr);
+            if ($sharedXml instanceof SimpleXMLElement) {
+                foreach ($sharedXml->si as $si) {
+                    if (isset($si->t)) {
+                        $sharedStrings[] = (string) $si->t;
+                    } else {
+                        $text = '';
+                        foreach ($si->r as $run) {
+                            $text .= (string) ($run->t ?? '');
+                        }
+                        $sharedStrings[] = $text;
+                    }
+                }
+            }
+        }
+
+        $sheetXmlStr = $zip->getFromName('xl/worksheets/sheet1.xml');
+        if ($sheetXmlStr === false) {
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = $zip->getNameIndex($i);
+                if (preg_match('#^xl/worksheets/sheet\d+\.xml$#i', (string) $name)) {
+                    $sheetXmlStr = $zip->getFromIndex($i);
+                    break;
+                }
+            }
+        }
+        $zip->close();
+
+        if ($sheetXmlStr === false) {
+            return [];
+        }
+
+        $sheetXml = @simplexml_load_string($sheetXmlStr);
+        if (!$sheetXml instanceof SimpleXMLElement || !isset($sheetXml->sheetData)) {
+            return [];
+        }
+
+        $rows = [];
+        foreach ($sheetXml->sheetData->row as $rowNode) {
+            $rowArr = [];
+            $maxIdx = -1;
+
+            foreach ($rowNode->c as $cell) {
+                $ref = (string) $cell['r'];
+                $colIdx = $this->columnLettersToIndex($ref);
+                if ($colIdx < 0) {
+                    $colIdx = $maxIdx + 1;
+                }
+                $maxIdx = max($maxIdx, $colIdx);
+
+                $type = (string) $cell['t'];
+                $val = '';
+                if ($type === 's') {
+                    $idx = (int) ($cell->v ?? -1);
+                    $val = $sharedStrings[$idx] ?? '';
+                } elseif ($type === 'inlineStr') {
+                    if (isset($cell->is->t)) {
+                        $val = (string) $cell->is->t;
+                    } else {
+                        foreach ($cell->is->r ?? [] as $r) {
+                            $val .= (string) ($r->t ?? '');
+                        }
+                    }
+                } else {
+                    $val = (string) ($cell->v ?? '');
+                }
+
+                $rowArr[$colIdx] = trim($val);
+            }
+
+            if ($maxIdx >= 0) {
+                for ($c = 0; $c <= $maxIdx; $c++) {
+                    $rowArr[$c] = $rowArr[$c] ?? '';
+                }
+                ksort($rowArr);
+                $rows[] = $rowArr;
+            }
+        }
+
+        return $rows;
+    }
+
+    protected function columnLettersToIndex(string $cellRef): int
+    {
+        if (!preg_match('/^([A-Z]+)/i', $cellRef, $m)) {
+            return -1;
+        }
+        $letters = strtoupper($m[1]);
+        $index = 0;
+        for ($i = 0, $len = strlen($letters); $i < $len; $i++) {
+            $index = $index * 26 + (ord($letters[$i]) - ord('A') + 1);
+        }
+
+        return $index - 1;
+    }
+
+    protected function normalizeHeader(string $header): string
+    {
+        return (string) preg_replace('/[^a-z0-9]/', '', strtolower($header));
+    }
+
+    protected function normalizeIdentifier(string $value): string
+    {
+        return (string) preg_replace('/[^a-z0-9]/', '', strtolower($value));
+    }
+
+    /**
+     * @param  array<string, string>  $row
+     * @param  array<int, string>  $keys
+     */
+    protected function firstNonEmpty(array $row, array $keys): string
+    {
+        foreach ($keys as $key) {
+            if (isset($row[$key]) && $row[$key] !== '') {
+                return $row[$key];
+            }
+        }
+
+        return '';
+    }
+
+    protected function normalizeTypeOfDoc(string $value): string
+    {
+        $trimmed = trim($value);
+        $upper = strtoupper($trimmed);
+
+        $aliases = [
+            'WIN' => 'WI',
+            'WI' => 'WI',
+            'FRM' => 'Form Manual',
+            'FORM' => 'Form Manual',
+            'MNL' => 'Manual',
+            'MANUAL' => 'Manual',
+            'SOP' => 'SOP',
+            'LOGBOOK' => 'Logbook',
+            'FORM DIGITAL' => 'Form Digital',
+            'FORM MANUAL' => 'Form Manual',
+            'HAZARD ANALYSIS' => 'Hazard Analysis',
+            'RISK ANALYSIS' => 'Risk Analysis',
+        ];
+
+        if (isset($aliases[$upper])) {
+            return $aliases[$upper];
+        }
+
+        foreach (config('ims.document_types', []) as $valid) {
+            if (strcasecmp($valid, $trimmed) === 0) {
+                return $valid;
+            }
+        }
+
+        return $trimmed;
+    }
+
+    protected function normalizeAktifStatus(string $value): string
+    {
+        $lower = strtolower(trim($value));
+        if (in_array($lower, ['tidak aktif', 'inactive', 'nonaktif', 'non-aktif', 'obsolete'], true)) {
+            return 'Tidak Aktif';
+        }
+
+        return 'Aktif';
+    }
+
+    protected function normalizeArchiveStatus(string $value): string
+    {
+        $lower = strtolower(trim($value));
+        if (str_contains($lower, 'musnah') || $lower === 'destroyed') {
+            return 'Sudah dimusnahkan';
+        }
+        if (in_array($lower, ['tidak aktif', 'inactive', 'nonaktif'], true)) {
+            return 'Tidak Aktif';
+        }
+
+        return 'Tersimpan';
+    }
+
+    protected function parseDate(string $value): ?string
+    {
+        $clean = trim($value);
+        if ($clean === '' || $clean === '-') {
+            return null;
+        }
+
+        if (is_numeric($clean)) {
+            $num = (float) $clean;
+            if ($num > 20000 && $num < 90000) {
+                return Carbon::create(1899, 12, 30)->addDays((int) floor($num))->toDateString();
+            }
+        }
+
+        $clean = str_ireplace(
+            ['Januari', 'Februari', 'Maret', 'Mei', 'Juni', 'Juli', 'Agustus', 'Agu', 'Agt', 'Oktober', 'Okt', 'Nopember', 'Desember', 'Des'],
+            ['January', 'February', 'March', 'May', 'June', 'July', 'August', 'Aug', 'Aug', 'October', 'Oct', 'November', 'December', 'Dec'],
+            $clean
+        );
+
+        foreach (['Y-m-d', 'd-M-Y', 'j-M-Y', 'd M Y', 'j M Y', 'd/m/Y', 'j/n/Y', 'd-m-Y', 'Y/m/d', 'm/d/Y'] as $fmt) {
+            try {
+                return Carbon::createFromFormat($fmt, $clean)->toDateString();
+            } catch (\Throwable $e) {
+            }
+        }
+
+        try {
+            return Carbon::parse($clean)->toDateString();
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+}

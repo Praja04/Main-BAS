@@ -11,36 +11,11 @@ class PortalTokenService
 {
     /**
      * Portal registry — single source of truth for all portal URLs.
-     * Ambil dari .env jika tersedia, fallback ke localhost + port default.
+     * Diambil dari config/portals.php agar aman saat config:cache aktif.
      */
     protected function portals(): array
     {
-        return [
-            'engineering' => [
-                // 'base_url' => env('PORTAL_ENGINEERING_URL', 'http://localhost:8090'),
-                'base_url' => env('PORTAL_ENGINEERING_URL', 'http://10.11.10.130:8090'),
-                'callback' => '/auth/sso/callback',
-                'label'    => 'Engineering',
-            ],
-            'warehouse' => [
-                // 'base_url' => env('PORTAL_WAREHOUSE_URL', 'http://localhost:8087'),
-                'base_url' => env('PORTAL_WAREHOUSE_URL', 'http://10.11.10.130:8087'),
-                'callback' => '/auth/sso/callback',
-                'label'    => 'Warehouse',
-            ],
-            'production' => [
-                // 'base_url' => env('PORTAL_PRODUCTION_URL', 'http://localhost:8095'),
-                'base_url' => env('PORTAL_PRODUCTION_URL', 'http://10.11.10.130:8095'),
-                'callback' => '/auth/sso/callback',
-                'label'    => 'Production',
-            ],
-            'qc' => [
-                // 'base_url' => env('PORTAL_QC_URL', 'http://localhost:8081'),
-                'base_url' => env('PORTAL_QC_URL', 'http://10.11.10.130:8081'),
-                'callback' => '/auth/sso/callback',
-                'label'    => 'Quality Control',
-            ],
-        ];
+        return config('portals.targets', []);
     }
 
     /**

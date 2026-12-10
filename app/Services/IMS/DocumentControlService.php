@@ -1,0 +1,565 @@
+<?php
+
+namespace App\Services\IMS;
+
+use App\Models\IMS\ImsDocumentApprovalStep;
+use App\Models\IMS\ImsDocumentRequest;
+use App\Models\IMS\ImsMasterDocument;
+use App\Models\IMS\ImsNotification;
+use App\Models\User;
+use App\Services\ApprovalWorkflowService;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+class DocumentControlService
+{
+    public function __construct(
+        protected ApprovalWorkflowService $workflowService,
+        protected DocumentHistoryService $historyService
+    ) {
+    }
+
+    /**
+     * Get the ordered approval flow roles for a given document type.
+     *
+     * @return array<int, string>
+     */
+    public function getApprovalFlow(string $typeOfDoc): array
+    {
+        return config("ims.approval_matrix.{$typeOfDoc}", ['DH', 'DC Center']);
+    }
+
+    /**
+     * Get maximum allowed combined revision requests across all approval steps.
+     */
+    public function getMaxRevisions(): int
+    {
+        return max(1, (int) config('ims.max_revisions', 2));
+    }
+
+    /**
+     * Generate a unique monthly RFD number (e.g. RFD-202612-001).
+     */
+    public function generateReqNumber(): string
+    {
+        $monthYear = now()->format('Ym');
+        $prefix = "RFD-{$monthYear}-";
+
+        $last = ImsDocumentRequest::where('req_number', 'like', "{$prefix}%")
+            ->orderByDesc('req_number')
+            ->lockForUpdate()
+            ->first();
+
+        $sequence = $last ? ((int) substr($last->req_number, -3)) + 1 : 1;
+
+        return $prefix . str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Create a new RFD submission, initialize its approval steps, and notify DC Center.
+     */
+    public function createRequest(User $user, array $validated, UploadedFile $file): ImsDocumentRequest
+    {
+        return DB::transaction(function () use ($user, $validated, $file) {
+            $flow = $this->getApprovalFlow($validated['type_of_doc']);
+            $reqNumber = $this->generateReqNumber();
+
+            $originalName = $file->getClientOriginalName();
+            $storedName = $reqNumber . '_' . time() . '.pdf';
+            $filePath = $file->storeAs('ims/documents', $storedName, 'public');
+
+            $masterDocumentId = $validated['master_document_id'] ?? null;
+            if (!$masterDocumentId && !empty($validated['doc_number'])) {
+                $masterDocumentId = ImsMasterDocument::where('doc_number', $validated['doc_number'])->value('id');
+            }
+
+            $docRequest = ImsDocumentRequest::create([
+                'req_number' => $reqNumber,
+                'request_date' => now()->toDateString(),
+                'user_id' => $user->id,
+                'requester_name' => $validated['requester_name'],
+                'dept' => $validated['dept'],
+                'div' => $validated['div'],
+                'type_of_req' => $validated['type_of_req'],
+                'revision_number' => $validated['type_of_req'] === 'Revise'
+                    ? (int) $validated['revision_number']
+                    : null,
+                'type_of_doc' => $validated['type_of_doc'],
+                'master_document_id' => $masterDocumentId,
+                'doc_number' => $validated['doc_number'],
+                'doc_title' => $validated['doc_title'],
+                'detail_before' => $validated['detail_before'],
+                'detail_after' => $validated['detail_after'],
+                'file_path' => $filePath,
+                'original_file_name' => $originalName,
+                'current_step_order' => 1,
+                'current_step_role' => $flow[0],
+                'status' => 'Pending',
+                'revision_count' => 0,
+            ]);
+
+            foreach ($flow as $index => $role) {
+                ImsDocumentApprovalStep::create([
+                    'document_request_id' => $docRequest->id,
+                    'step_order' => $index + 1,
+                    'approver_role' => $role,
+                    'status' => 'Pending',
+                ]);
+            }
+
+            $requesterName = $docRequest->requester_name;
+            $firstRole = $flow[0];
+
+            $notifiedIds = $this->notifyRoleApprovers(
+                $docRequest,
+                $firstRole,
+                "Menunggu Approval {$firstRole}: {$reqNumber}",
+                "{$requesterName} ({$docRequest->dept} / {$docRequest->div}) mengajukan {$docRequest->type_of_req} [{$docRequest->type_of_doc}] {$docRequest->doc_number}. Silakan review & lakukan approval."
+            );
+
+            if ($firstRole !== 'DC Center') {
+                $this->notifyDcCenter(
+                    $docRequest,
+                    "Pengajuan Baru {$reqNumber}",
+                    "{$requesterName} ({$docRequest->dept} / {$docRequest->div}) mengajukan {$docRequest->type_of_req} [{$docRequest->type_of_doc}] {$docRequest->doc_number}. Menunggu approval {$firstRole}.",
+                    array_merge($notifiedIds, [$user->id])
+                );
+            }
+
+            return $docRequest->load('approvalSteps');
+        });
+    }
+
+    /**
+     * Check whether the user is allowed to act on the current approval step.
+     */
+    public function canUserApprove(?User $user, ImsDocumentRequest $docRequest): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if (!in_array($docRequest->status, ['Pending', 'In Progress'], true) || !$docRequest->current_step_role) {
+            return false;
+        }
+
+        return $this->workflowService->canUserApprove(
+            $user,
+            $docRequest->current_step_role,
+            (string) $docRequest->dept,
+            (string) $docRequest->div,
+            'document_control'
+        );
+    }
+
+    /**
+     * Describe the scope/target criteria for a given approval step role.
+     */
+    public function getStepScopeLabel(string $role, string $dept, string $div): string
+    {
+        return $this->workflowService->getScopeLabel($role, $dept, $div);
+    }
+
+    /**
+     * Fetch users eligible to approve the given step (Master Plotting first, then profile fallback).
+     *
+     * @return Collection<int, User>
+     */
+    public function getEligibleApproversForStep(string $role, string $dept, string $div): Collection
+    {
+        return $this->workflowService->resolveApprovers($role, $dept, $div, 'document_control')['users'];
+    }
+
+    /**
+     * Get full step resolution metadata (scope label, users, and resolution source).
+     *
+     * @return array{scope: string, users: Collection<int, User>, source: string}
+     */
+    public function getStepResolution(string $role, string $dept, string $div): array
+    {
+        $resolved = $this->workflowService->resolveApprovers($role, $dept, $div, 'document_control');
+
+        return [
+            'scope' => $this->workflowService->getScopeLabel($role, $dept, $div),
+            'users' => $resolved['users'],
+            'source' => $resolved['source'],
+        ];
+    }
+
+    /**
+     * Check whether the user belongs to DC Center / IMS / admin to see DC Center notifications.
+     */
+    public function isDcCenterUser(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return $user->role === 'admin'
+            || strtolower(trim((string) $user->jabatan)) === 'dc_center'
+            || strcasecmp(trim((string) $user->departemen), 'IMS') === 0
+            || $this->workflowService->isUserPlottedForRole($user, 'DC Center', 'document_control');
+    }
+
+    /**
+     * Process an approval, revision request, or rejection for the active step.
+     */
+    public function processApproval(
+        User $approver,
+        ImsDocumentRequest $docRequest,
+        string $action,
+        ?string $remarks = null,
+        ?string $issueDate = null
+    ): ImsDocumentRequest {
+        return DB::transaction(function () use ($approver, $docRequest, $action, $remarks, $issueDate) {
+            $currentStep = $docRequest->approvalSteps()
+                ->where('step_order', $docRequest->current_step_order)
+                ->firstOrFail();
+
+            $stepRole = $currentStep->approver_role;
+            $approverName = $approver->nama_lengkap ?: $approver->username;
+
+            $currentStep->update([
+                'approver_id' => $approver->id,
+                'status' => $action,
+                'remarks' => $remarks,
+                'acted_at' => now(),
+            ]);
+
+            $this->markActorNotificationsRead($docRequest, $approver);
+
+            if ($action === 'Approved') {
+                $nextStep = $docRequest->approvalSteps()
+                    ->where('step_order', $docRequest->current_step_order + 1)
+                    ->first();
+
+                if ($nextStep) {
+                    $docRequest->update([
+                        'current_step_order' => $nextStep->step_order,
+                        'current_step_role' => $nextStep->approver_role,
+                        'status' => 'In Progress',
+                    ]);
+
+                    $notifiedNextIds = $this->notifyRoleApprovers(
+                        $docRequest,
+                        $nextStep->approver_role,
+                        "Menunggu Approval {$nextStep->approver_role}: {$docRequest->req_number}",
+                        "Step {$stepRole} telah disetujui oleh {$approverName}. Dokumen {$docRequest->doc_number} ({$docRequest->dept} / {$docRequest->div}) menunggu approval Anda."
+                    );
+
+                    if ($nextStep->approver_role !== 'DC Center') {
+                        $this->notifyDcCenter(
+                            $docRequest,
+                            "{$docRequest->req_number}: Approved oleh {$stepRole}",
+                            "Step {$stepRole} disetujui oleh {$approverName}. Lanjut menunggu approval {$nextStep->approver_role}.",
+                            array_merge($notifiedNextIds, [$approver->id])
+                        );
+                    }
+                } else {
+                    $docRequest->update([
+                        'current_step_role' => null,
+                        'status' => 'Completed',
+                        'issue_date' => $issueDate ?: $docRequest->issue_date,
+                        'completed_at' => now(),
+                    ]);
+
+                    $this->syncMasterDocument($docRequest, $issueDate, $approver);
+
+                    $this->notifyUser(
+                        $docRequest,
+                        $docRequest->user_id,
+                        'Requester',
+                        "{$docRequest->req_number}: Pengajuan Selesai (Completed)",
+                        "Seluruh step approval telah disetujui oleh {$stepRole}. Dokumen {$docRequest->doc_number} kini aktif di MLOD."
+                    );
+
+                    $this->notifyDcCenter(
+                        $docRequest,
+                        "{$docRequest->req_number}: Selesai (Completed)",
+                        "Seluruh step approval selesai oleh {$stepRole}. Dokumen {$docRequest->doc_number} telah disinkronkan ke MLOD.",
+                        array_filter([$approver->id, $docRequest->user_id])
+                    );
+                }
+            } elseif ($action === 'Revision') {
+                $maxRevisions = $this->getMaxRevisions();
+                $nextRevisionCount = $docRequest->revision_count + 1;
+
+                if ($nextRevisionCount > $maxRevisions) {
+                    $autoRejectNote = "[Auto-Rejected: batas maksimal revisi ({$maxRevisions}x) tercapai] " . ($remarks ?: '-');
+
+                    $currentStep->update([
+                        'status' => 'Rejected',
+                        'remarks' => $autoRejectNote,
+                    ]);
+
+                    $docRequest->update([
+                        'status' => 'Rejected',
+                        'current_step_role' => null,
+                        'revision_count' => $nextRevisionCount,
+                    ]);
+
+                    $this->notifyUser(
+                        $docRequest,
+                        $docRequest->user_id,
+                        'Requester',
+                        "{$docRequest->req_number}: Auto-Rejected (Batas Revisi Tercapai)",
+                        "Pengajuan {$docRequest->doc_number} otomatis ditolak (Rejected) oleh sistem karena telah melewati batas maksimal {$maxRevisions}x revisi saat diperiksa {$stepRole} ({$approverName}). Catatan: " . ($remarks ?: '-')
+                    );
+
+                    $this->notifyDcCenter(
+                        $docRequest,
+                        "{$docRequest->req_number}: Auto-Rejected oleh Sistem",
+                        "Pengajuan {$docRequest->doc_number} otomatis ditolak karena melebihi batas maksimal {$maxRevisions}x revisi saat pemeriksaan {$stepRole}. Catatan: " . ($remarks ?: '-'),
+                        array_filter([$approver->id, $docRequest->user_id])
+                    );
+                } else {
+                    $docRequest->update([
+                        'status' => 'Revision',
+                        'revision_count' => $nextRevisionCount,
+                    ]);
+
+                    $this->notifyUser(
+                        $docRequest,
+                        $docRequest->user_id,
+                        'Requester',
+                        "{$docRequest->req_number}: Diminta Revisi ({$nextRevisionCount}/{$maxRevisions}) oleh {$stepRole}",
+                        "{$stepRole} ({$approverName}) meminta revisi ke-{$nextRevisionCount} dari {$maxRevisions} pada {$docRequest->doc_number}. Catatan: " . ($remarks ?: '-')
+                    );
+
+                    $this->notifyDcCenter(
+                        $docRequest,
+                        "{$docRequest->req_number}: Diminta Revisi ({$nextRevisionCount}/{$maxRevisions}) oleh {$stepRole}",
+                        "{$stepRole} meminta revisi ke-{$nextRevisionCount}/{$maxRevisions} pada {$docRequest->doc_number}. Catatan: " . ($remarks ?: '-'),
+                        array_filter([$approver->id, $docRequest->user_id])
+                    );
+                }
+            } else {
+                $docRequest->update([
+                    'status' => 'Rejected',
+                    'current_step_role' => null,
+                ]);
+
+                $this->notifyUser(
+                    $docRequest,
+                    $docRequest->user_id,
+                    'Requester',
+                    "{$docRequest->req_number}: Pengajuan Ditolak oleh {$stepRole}",
+                    "{$stepRole} ({$approverName}) menolak pengajuan {$docRequest->doc_number}. Alasan: " . ($remarks ?: '-')
+                );
+
+                $this->notifyDcCenter(
+                    $docRequest,
+                    "{$docRequest->req_number}: Ditolak oleh {$stepRole}",
+                    "{$stepRole} menolak pengajuan {$docRequest->doc_number}. Alasan: " . ($remarks ?: '-'),
+                    array_filter([$approver->id, $docRequest->user_id])
+                );
+            }
+
+            return $docRequest->fresh(['approvalSteps.approver', 'masterDocument']);
+        });
+    }
+
+    /**
+     * Resubmit a document request that was returned for revision.
+     */
+    public function resubmitRevision(
+        User $user,
+        ImsDocumentRequest $docRequest,
+        array $validated,
+        ?UploadedFile $file = null
+    ): ImsDocumentRequest {
+        return DB::transaction(function () use ($user, $docRequest, $validated, $file) {
+            if ($file) {
+                if ($docRequest->file_path && Storage::disk('public')->exists($docRequest->file_path)) {
+                    Storage::disk('public')->delete($docRequest->file_path);
+                }
+
+                $storedName = $docRequest->req_number . '_rev_' . time() . '.pdf';
+                $docRequest->file_path = $file->storeAs('ims/documents', $storedName, 'public');
+                $docRequest->original_file_name = $file->getClientOriginalName();
+            }
+
+            $docRequest->doc_number = $validated['doc_number'];
+            $docRequest->doc_title = $validated['doc_title'];
+            $docRequest->detail_before = $validated['detail_before'];
+            $docRequest->detail_after = $validated['detail_after'];
+            if ($docRequest->type_of_req === 'Revise' && isset($validated['revision_number'])) {
+                $docRequest->revision_number = (int) $validated['revision_number'];
+            }
+            $docRequest->status = $docRequest->current_step_order === 1 ? 'Pending' : 'In Progress';
+            $docRequest->save();
+
+            $docRequest->approvalSteps()
+                ->where('step_order', $docRequest->current_step_order)
+                ->update([
+                    'approver_id' => null,
+                    'status' => 'Pending',
+                    'remarks' => null,
+                    'acted_at' => null,
+                ]);
+
+            $this->markActorNotificationsRead($docRequest, $user);
+
+            $requesterName = $user->nama_lengkap ?: $user->username;
+            $currentRole = (string) $docRequest->current_step_role;
+
+            $notifiedIds = $this->notifyRoleApprovers(
+                $docRequest,
+                $currentRole,
+                "Revisi Disubmit Ulang ({$currentRole}): {$docRequest->req_number}",
+                "{$requesterName} telah mengirim ulang revisi dokumen {$docRequest->doc_number}. Silakan periksa kembali."
+            );
+
+            if ($currentRole !== 'DC Center') {
+                $this->notifyDcCenter(
+                    $docRequest,
+                    "{$docRequest->req_number}: Revisi Disubmit Ulang",
+                    "{$requesterName} telah mengirim ulang revisi dokumen {$docRequest->doc_number} untuk diperiksa kembali oleh {$currentRole}.",
+                    array_merge($notifiedIds, [$user->id])
+                );
+            }
+
+            return $docRequest->fresh(['approvalSteps.approver']);
+        });
+    }
+
+    protected function syncMasterDocument(ImsDocumentRequest $docRequest, ?string $dcIssueDate = null, ?User $actor = null): void
+    {
+        $isObsolete = $docRequest->type_of_req === 'Obsolete';
+        $isRevise = $docRequest->type_of_req === 'Revise';
+        $revNumber = $isRevise
+            ? (int) ($docRequest->revision_number ?? 1)
+            : 0;
+
+        $mlod = null;
+        if ($docRequest->master_document_id) {
+            $mlod = ImsMasterDocument::find($docRequest->master_document_id);
+        }
+
+        if (!$mlod) {
+            $mlod = ImsMasterDocument::where('doc_number', $docRequest->doc_number)->first();
+        }
+
+        $previousSnapshot = $mlod ? $this->historyService->snapshot($mlod) : null;
+
+        $issueDate = $dcIssueDate
+            ?: $docRequest->issue_date?->toDateString()
+            ?: $mlod?->issue_date?->toDateString();
+
+        $revisionDate = ($isRevise || $isObsolete)
+            ? ($docRequest->request_date?->toDateString() ?? now()->toDateString())
+            : null;
+
+        $payload = [
+            'doc_number' => $docRequest->doc_number,
+            'doc_title' => $docRequest->doc_title,
+            'type_of_doc' => $docRequest->type_of_doc,
+            'dept' => $docRequest->dept,
+            'div' => $docRequest->div,
+            'revision_number' => $isObsolete && $mlod ? $mlod->revision_number : $revNumber,
+            'file_path' => $docRequest->file_path,
+            'original_file_name' => $docRequest->original_file_name,
+            'effective_date' => $issueDate ?: now()->toDateString(),
+            'issue_date' => $issueDate,
+            'revision_date' => $revisionDate,
+            'status' => $isObsolete ? 'Tidak Aktif' : 'Aktif',
+            'pic' => $docRequest->requester_name,
+        ];
+
+        if ($mlod) {
+            $mlod->update($payload);
+        } else {
+            $mlod = ImsMasterDocument::create($payload);
+        }
+
+        if ($docRequest->master_document_id !== $mlod->id) {
+            $docRequest->update(['master_document_id' => $mlod->id]);
+        }
+
+        $this->historyService->recordFromRfd(
+            $mlod->fresh(),
+            $docRequest,
+            $actor,
+            $previousSnapshot
+        );
+    }
+
+    /**
+     * @param  array<int, int|string>  $excludeUserIds
+     * @return array<int, int>
+     */
+    protected function notifyRoleApprovers(
+        ImsDocumentRequest $docRequest,
+        string $role,
+        string $title,
+        string $message,
+        array $excludeUserIds = []
+    ): array {
+        $excluded = array_map('intval', $excludeUserIds);
+        $approvers = $this->getEligibleApproversForStep(
+            $role,
+            (string) $docRequest->dept,
+            (string) $docRequest->div
+        );
+
+        $sentIds = [];
+        foreach ($approvers as $approver) {
+            if (in_array((int) $approver->id, $excluded, true)) {
+                continue;
+            }
+            $this->notifyUser($docRequest, $approver->id, $role, $title, $message);
+            $sentIds[] = (int) $approver->id;
+        }
+
+        return $sentIds;
+    }
+
+    protected function notifyUser(
+        ImsDocumentRequest $docRequest,
+        ?int $userId,
+        string $role,
+        string $title,
+        string $message
+    ): void {
+        if (!$userId) {
+            return;
+        }
+
+        ImsNotification::create([
+            'target_role' => $role,
+            'target_user_id' => $userId,
+            'document_request_id' => $docRequest->id,
+            'title' => $title,
+            'message' => $message,
+            'is_read' => false,
+        ]);
+    }
+
+    protected function markActorNotificationsRead(ImsDocumentRequest $docRequest, User $actor): void
+    {
+        ImsNotification::where('document_request_id', $docRequest->id)
+            ->where('target_user_id', $actor->id)
+            ->where('is_read', false)
+            ->update([
+                'is_read' => true,
+                'read_at' => now(),
+            ]);
+    }
+
+    /**
+     * Send personal notifications to DC Center users (never creates null target_user_id rows).
+     *
+     * @param  array<int, int|string>  $excludeUserIds
+     * @return array<int, int>
+     */
+    protected function notifyDcCenter(
+        ImsDocumentRequest $docRequest,
+        string $title,
+        string $message,
+        array $excludeUserIds = []
+    ): array {
+        return $this->notifyRoleApprovers($docRequest, 'DC Center', $title, $message, $excludeUserIds);
+    }
+}
