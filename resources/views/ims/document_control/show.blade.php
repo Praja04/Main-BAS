@@ -614,6 +614,15 @@
                 .toggleClass('text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white font-medium', !isActive);
         });
 
+        if ($('#inlinePdfBody').hasClass('hidden')) {
+            $('#inlinePdfBody').removeClass('hidden');
+            $('#toggleInlinePdfBtn').text('Sembunyikan');
+        }
+
+        if (typeof window.showAppLoader === 'function') {
+            window.showAppLoader();
+        }
+
         $('#inlinePdfFrame').attr('src', targetUrl + '#toolbar=1&navpanes=0&view=FitH');
         $('#inlinePdfOpenNewTab').attr('href', targetUrl);
     }
@@ -629,22 +638,36 @@
                 .toggleClass('text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white font-medium', !isActive);
         });
 
+        if (typeof window.showAppLoader === 'function') {
+            window.showAppLoader();
+        }
+
         $('#modalPdfFrame').attr('src', inlineUrl + '#toolbar=1&navpanes=0&view=FitH');
         $('#modalPdfNewTab').attr('href', inlineUrl);
         $('#modalPdfDownload').attr('href', downloadUrl);
     }
 
     function openPdfReviewModal(tab = 'attachment') {
-        switchModalPdfTab(tab);
         $('#pdfReviewModal').removeClass('hidden').addClass('flex');
+        switchModalPdfTab(tab);
     }
 
     function closePdfReviewModal() {
+        if (typeof window.hideAppLoader === 'function') {
+            window.hideAppLoader();
+        }
         $('#pdfReviewModal').addClass('hidden').removeClass('flex');
         $('#modalPdfFrame').attr('src', 'about:blank');
     }
 
     $(document).ready(function() {
+        $('#inlinePdfFrame, #modalPdfFrame').on('load error', function() {
+            const src = $(this).attr('src') || '';
+            if (src !== '' && src !== 'about:blank' && typeof window.hideAppLoader === 'function') {
+                window.hideAppLoader();
+            }
+        });
+
         $('#toggleInlinePdfBtn').on('click', function() {
             const $body = $('#inlinePdfBody');
             const willHide = !$body.hasClass('hidden');

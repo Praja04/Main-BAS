@@ -248,6 +248,8 @@
         }
     </script>
 
+    @include('partials.global-loader')
+
     @yield('scripts')
     @stack('scripts')
 </body>

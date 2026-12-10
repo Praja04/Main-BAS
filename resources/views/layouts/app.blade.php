@@ -245,6 +245,8 @@
                 setInterval(fetchNotifications, 60000); // Every 1 minute
             });
         </script>
+        @include('partials.global-loader')
+
         @yield('scripts')
         @stack('scripts')
     </body>
