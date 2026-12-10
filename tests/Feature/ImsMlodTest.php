@@ -580,6 +580,8 @@ class ImsMlodTest extends TestCase
             'acted_at' => now(),
         ]);
 
+        Storage::disk('public')->put("ims/rfd/{$linkedReq->req_number}.pdf", '%PDF-1.4 cached rfd');
+
         $linkedNotif = ImsNotification::create([
             'target_role' => 'Requester',
             'target_user_id' => $requester->id,
@@ -635,6 +637,7 @@ class ImsMlodTest extends TestCase
         $this->assertDatabaseMissing('ims_notifications', ['id' => $linkedNotif->id]);
         $this->assertDatabaseHas('ims_document_requests', ['id' => $unrelatedReq->id]);
         Storage::disk('public')->assertMissing('ims/documents/linked.pdf');
+        Storage::disk('public')->assertMissing("ims/rfd/{$linkedReq->req_number}.pdf");
         Storage::disk('public')->assertExists('ims/documents/unrelated.pdf');
     }
 }

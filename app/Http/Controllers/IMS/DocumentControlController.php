@@ -396,16 +396,25 @@ class DocumentControlController extends Controller
     }
 
     /**
-     * Generate and stream the official RFD form PDF using DomPDF.
+     * Serve the pre-rendered official RFD form PDF from storage (generating once if missing).
      */
     public function exportPdf(ImsDocumentRequest $documentRequest)
     {
-        $documentRequest->load(['user', 'masterDocument', 'approvalSteps.approver']);
-        $departments = $this->orgService->getDepartmentNames();
+        $path = $this->service->getRfdPdfPath($documentRequest);
 
-        return Pdf::loadView('ims.pdf.rfd', compact('documentRequest', 'departments'))
-            ->setPaper('a4', 'portrait')
-            ->stream($documentRequest->req_number . '.pdf');
+        if (!Storage::disk('public')->exists($path)) {
+            $path = $this->service->generateAndStoreRfdPdf($documentRequest);
+        }
+
+        $fullPath = Storage::disk('public')->path($path);
+        $filename = $documentRequest->req_number . '.pdf';
+
+        return response()->file($fullPath, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . addslashes($filename) . '"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-cache, must-revalidate',
+        ]);
     }
 
     /**

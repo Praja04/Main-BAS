@@ -46,7 +46,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('ims.document-control.pdf', $documentRequest) }}" target="_blank"
+            <a href="{{ route('ims.document-control.pdf', [$documentRequest, 'v' => $documentRequest->updated_at?->timestamp]) }}" target="_blank"
                 class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-theme-xs hover:bg-brand-600">
                 <x-heroicon-o-printer class="h-4 w-4" />
                 Cetak Form RFD (PDF)
@@ -598,7 +598,7 @@
     const pdfUrls = {
         attachmentInline: "{{ route('ims.document-control.download', $documentRequest) }}",
         attachmentDownload: "{{ route('ims.document-control.download', [$documentRequest, 'download' => 1]) }}",
-        rfd: "{{ route('ims.document-control.pdf', $documentRequest) }}",
+        rfd: "{{ route('ims.document-control.pdf', [$documentRequest, 'v' => $documentRequest->updated_at?->timestamp]) }}",
     };
 
     let currentInlinePdfTab = 'attachment';

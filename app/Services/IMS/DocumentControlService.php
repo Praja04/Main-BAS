@@ -2,12 +2,15 @@
 
 namespace App\Services\IMS;
 
+use App\Jobs\GenerateRfdPdfJob;
 use App\Models\IMS\ImsDocumentApprovalStep;
 use App\Models\IMS\ImsDocumentRequest;
 use App\Models\IMS\ImsMasterDocument;
 use App\Models\IMS\ImsNotification;
 use App\Models\User;
 use App\Services\ApprovalWorkflowService;
+use App\Services\OrganizationMasterService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +20,66 @@ class DocumentControlService
 {
     public function __construct(
         protected ApprovalWorkflowService $workflowService,
-        protected DocumentHistoryService $historyService
+        protected DocumentHistoryService $historyService,
+        protected OrganizationMasterService $orgService
     ) {
+    }
+
+    /**
+     * Storage path on public disk for the pre-rendered RFD PDF.
+     */
+    public function getRfdPdfPath(ImsDocumentRequest $docRequest): string
+    {
+        $safeReqNumber = preg_replace('/[^A-Za-z0-9._-]/', '-', (string) $docRequest->req_number);
+
+        return 'ims/rfd/' . $safeReqNumber . '.pdf';
+    }
+
+    /**
+     * Render and store (replacing any existing file) the RFD PDF in public storage.
+     */
+    public function generateAndStoreRfdPdf(ImsDocumentRequest $docRequest): string
+    {
+        $documentRequest = $docRequest->fresh(['user', 'masterDocument', 'approvalSteps.approver']) ?? $docRequest;
+        $departments = $this->orgService->getDepartmentNames();
+
+        $pdfBytes = Pdf::loadView('ims.pdf.rfd', compact('documentRequest', 'departments'))
+            ->setPaper('a4', 'portrait')
+            ->output();
+
+        $path = $this->getRfdPdfPath($documentRequest);
+        $disk = Storage::disk('public');
+
+        if ($disk->exists($path)) {
+            $disk->delete($path);
+        }
+
+        $disk->put($path, $pdfBytes);
+
+        return $path;
+    }
+
+    /**
+     * Delete the stored RFD PDF from public storage if it exists.
+     */
+    public function deleteRfdPdf(ImsDocumentRequest $docRequest): void
+    {
+        $path = $this->getRfdPdfPath($docRequest);
+        if (Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
+    }
+
+    /**
+     * Invalidate old stored RFD PDF and dispatch background regeneration when using an async queue.
+     */
+    public function refreshRfdPdf(ImsDocumentRequest $docRequest): void
+    {
+        $this->deleteRfdPdf($docRequest);
+
+        if (config('queue.default') !== 'sync') {
+            GenerateRfdPdfJob::dispatch($docRequest->id);
+        }
     }
 
     /**
@@ -62,7 +123,7 @@ class DocumentControlService
      */
     public function createRequest(User $user, array $validated, UploadedFile $file): ImsDocumentRequest
     {
-        return DB::transaction(function () use ($user, $validated, $file) {
+        $created = DB::transaction(function () use ($user, $validated, $file) {
             $flow = $this->getApprovalFlow($validated['type_of_doc']);
             $reqNumber = $this->generateReqNumber();
 
@@ -130,6 +191,10 @@ class DocumentControlService
 
             return $docRequest->load('approvalSteps');
         });
+
+        $this->refreshRfdPdf($created);
+
+        return $created;
     }
 
     /**
@@ -213,7 +278,7 @@ class DocumentControlService
         ?string $remarks = null,
         ?string $issueDate = null
     ): ImsDocumentRequest {
-        return DB::transaction(function () use ($approver, $docRequest, $action, $remarks, $issueDate) {
+        $updated = DB::transaction(function () use ($approver, $docRequest, $action, $remarks, $issueDate) {
             $currentStep = $docRequest->approvalSteps()
                 ->where('step_order', $docRequest->current_step_order)
                 ->firstOrFail();
@@ -359,6 +424,10 @@ class DocumentControlService
 
             return $docRequest->fresh(['approvalSteps.approver', 'masterDocument']);
         });
+
+        $this->refreshRfdPdf($updated);
+
+        return $updated;
     }
 
     /**
@@ -370,7 +439,7 @@ class DocumentControlService
         array $validated,
         ?UploadedFile $file = null
     ): ImsDocumentRequest {
-        return DB::transaction(function () use ($user, $docRequest, $validated, $file) {
+        $updated = DB::transaction(function () use ($user, $docRequest, $validated, $file) {
             if ($file) {
                 if ($docRequest->file_path && Storage::disk('public')->exists($docRequest->file_path)) {
                     Storage::disk('public')->delete($docRequest->file_path);
@@ -423,6 +492,10 @@ class DocumentControlService
 
             return $docRequest->fresh(['approvalSteps.approver']);
         });
+
+        $this->refreshRfdPdf($updated);
+
+        return $updated;
     }
 
     protected function syncMasterDocument(ImsDocumentRequest $docRequest, ?string $dcIssueDate = null, ?User $actor = null): void

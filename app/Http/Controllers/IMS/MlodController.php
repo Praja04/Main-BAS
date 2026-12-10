@@ -419,6 +419,7 @@ class MlodController extends Controller
                 if ($docRequest->file_path) {
                     $candidateFiles[] = $docRequest->file_path;
                 }
+                $candidateFiles[] = $this->service->getRfdPdfPath($docRequest);
                 $docRequest->delete();
                 $deletedRequestsCount++;
             }
