@@ -11,6 +11,7 @@ use App\Models\IMS\ImsMasterDocument;
 use App\Services\IMS\DocumentControlService;
 use App\Services\IMS\DocumentHistoryService;
 use App\Services\IMS\MlodImportService;
+use App\Services\IMS\PdfWatermarkService;
 use App\Services\OrganizationMasterService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -18,7 +19,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MlodController extends Controller
 {
@@ -26,7 +26,8 @@ class MlodController extends Controller
         protected DocumentControlService $service,
         protected MlodImportService $importService,
         protected OrganizationMasterService $orgService,
-        protected DocumentHistoryService $historyService
+        protected DocumentHistoryService $historyService,
+        protected PdfWatermarkService $watermarkService
     ) {
     }
 
@@ -471,13 +472,17 @@ class MlodController extends Controller
             abort(404, 'File versi historis tidak ditemukan.');
         }
 
+        $history->loadMissing(['documentRequest', 'masterDocument']);
         $fullPath = Storage::disk('public')->path($history->file_path);
         $filename = $history->original_file_name ?: ($history->doc_number . '-rev' . $history->revision_number . '.pdf');
 
-        return response()->file($fullPath, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . addslashes($filename) . '"',
-        ]);
+        return $this->watermarkService->buildFileResponse(
+            $fullPath,
+            $filename,
+            'inline',
+            Auth::user(),
+            $history
+        );
     }
 
     public function downloadHistoryFile(ImsDocumentHistory $history)
@@ -486,9 +491,17 @@ class MlodController extends Controller
             abort(404, 'File versi historis tidak ditemukan.');
         }
 
+        $history->loadMissing(['documentRequest', 'masterDocument']);
+        $fullPath = Storage::disk('public')->path($history->file_path);
         $filename = $history->original_file_name ?: (str_replace(['/', '\\'], '-', $history->doc_number) . '-rev' . $history->revision_number . '.pdf');
 
-        return Storage::disk('public')->download($history->file_path, $filename);
+        return $this->watermarkService->buildFileResponse(
+            $fullPath,
+            $filename,
+            'attachment',
+            Auth::user(),
+            $history
+        );
     }
 
     public function viewInternalFile(ImsMasterDocument $document)
@@ -500,10 +513,13 @@ class MlodController extends Controller
         $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: ($document->doc_number . '.pdf');
 
-        return response()->file($fullPath, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . addslashes($filename) . '"',
-        ]);
+        return $this->watermarkService->buildFileResponse(
+            $fullPath,
+            $filename,
+            'inline',
+            Auth::user(),
+            $document
+        );
     }
 
     public function downloadInternalFile(ImsMasterDocument $document)
@@ -512,13 +528,22 @@ class MlodController extends Controller
             abort(404, 'File dokumen tidak ditemukan.');
         }
 
+        $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: (str_replace(['/', '\\'], '-', $document->doc_number) . '.pdf');
 
-        return Storage::disk('public')->download($document->file_path, $filename);
+        return $this->watermarkService->buildFileResponse(
+            $fullPath,
+            $filename,
+            'attachment',
+            Auth::user(),
+            $document
+        );
     }
 
     public function exportInternal(Request $request)
     {
+        $this->authorizeImsUser();
+
         $query = ImsMasterDocument::query()->orderBy('doc_number');
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($q) use ($search) {
@@ -641,9 +666,16 @@ class MlodController extends Controller
             abort(404, 'File dokumen eksternal belum diunggah.');
         }
 
+        $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: ('external-' . $document->id . '.pdf');
 
-        return Storage::disk('public')->download($document->file_path, $filename);
+        return $this->watermarkService->buildFileResponse(
+            $fullPath,
+            $filename,
+            'attachment',
+            Auth::user(),
+            $document
+        );
     }
 
     public function destroyExternal(Request $request, ImsExternalDocument $document)
@@ -660,6 +692,8 @@ class MlodController extends Controller
 
     public function exportExternal(Request $request)
     {
+        $this->authorizeImsUser();
+
         $query = ImsExternalDocument::query()->orderByDesc('year_of_issue')->orderBy('doc_title');
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($q) use ($search) {
@@ -780,9 +814,16 @@ class MlodController extends Controller
             abort(404, 'File archive belum diunggah.');
         }
 
+        $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: ('archive-' . $document->id . '.pdf');
 
-        return Storage::disk('public')->download($document->file_path, $filename);
+        return $this->watermarkService->buildFileResponse(
+            $fullPath,
+            $filename,
+            'attachment',
+            Auth::user(),
+            $document
+        );
     }
 
     public function destroyArchive(Request $request, ImsArchiveDocument $document)
@@ -799,6 +840,8 @@ class MlodController extends Controller
 
     public function exportArchive(Request $request)
     {
+        $this->authorizeImsUser();
+
         $query = ImsArchiveDocument::query()->orderByDesc('year')->orderBy('doc_title');
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($q) use ($search) {
@@ -820,7 +863,7 @@ class MlodController extends Controller
 
     // ==================== BULK IMPORT & BULK UPLOAD ====================
 
-    public function downloadTemplate(string $tab): StreamedResponse
+    public function downloadTemplate(string $tab)
     {
         $this->authorizeImsUser();
 
@@ -828,25 +871,14 @@ class MlodController extends Controller
             abort(404);
         }
 
-        $filename = "template-mlod-{$tab}.csv";
+        $xlsxPath = $this->importService->generateXlsxTemplate($tab);
+        $filename = "template-mlod-{$tab}.xlsx";
 
-        return response()->streamDownload(function () use ($tab) {
-            $handle = fopen('php://output', 'w');
-            fwrite($handle, "\xEF\xBB\xBF");
-
-            if ($tab === 'internal') {
-                fputcsv($handle, ['Doc. Number', 'Doc. Title', 'Type of Doc', 'Dept', 'Div', 'Versi', 'Issue Date', 'Revision Date', 'Usage Status', 'PIC']);
-                fputcsv($handle, ['BAS/MNL/01', 'MANUAL HALAL', 'Manual', 'IMS', 'Corporate Support', '4', '2019-09-02', '2025-03-18', 'Aktif', 'Danti']);
-            } elseif ($tab === 'external') {
-                fputcsv($handle, ['Year Of Issue', 'Doc. Title', 'Source', 'Status']);
-                fputcsv($handle, ['2018', 'ISO 22000:2018 Food safety management systems', 'ISO', 'Aktif']);
-            } else {
-                fputcsv($handle, ['Year', 'Doc. Title', 'Source', 'Status']);
-                fputcsv($handle, ['2016', 'Nota Transfer internal WSP', 'WRH', 'Tersimpan']);
-            }
-
-            fclose($handle);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return response()
+            ->download($xlsxPath, $filename, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ])
+            ->deleteFileAfterSend(true);
     }
 
     public function importInternal(Request $request)
@@ -871,19 +903,37 @@ class MlodController extends Controller
         $this->authorizeImsUser();
 
         $request->validate([
-            'files' => ['required', 'array', 'min:1'],
-            'files.*' => ['file', 'mimes:pdf', 'max:10240'],
+            'zip_file' => ['required', 'file', 'mimes:zip', 'max:51200'],
         ]);
 
-        $res = $this->importService->bulkUploadInternalFiles($request->file('files'), Auth::user());
-        $warning = !empty($res['unmatched'])
-            ? 'File berikut tidak cocok dengan Doc. Number mana pun di MLOD Internal: ' . implode(', ', $res['unmatched'])
-            : null;
+        $extracted = $this->importService->extractFilesFromZip($request->file('zip_file'), ['pdf']);
+
+        try {
+            if (empty($extracted['files'])) {
+                return response()->json([
+                    'message' => 'Tidak ada file PDF valid di dalam arsip ZIP.',
+                    'errors' => ['zip_file' => ['Arsip ZIP tidak berisi file PDF yang valid.']],
+                ], 422);
+            }
+
+            $res = $this->importService->bulkUploadInternalFiles($extracted['files'], Auth::user());
+        } finally {
+            $this->importService->cleanupTempDir($extracted['temp_dir']);
+        }
+
+        $warnings = [];
+        if (!empty($res['unmatched'])) {
+            $warnings[] = 'File berikut tidak cocok dengan Doc. Number mana pun di MLOD Internal: ' . implode(', ', $res['unmatched']);
+        }
+        if (!empty($extracted['invalid_files'])) {
+            $warnings[] = 'File non-PDF diabaikan: ' . implode(', ', $extracted['invalid_files']);
+        }
+        $warning = !empty($warnings) ? implode(' | ', $warnings) : null;
 
         return $this->respondResult(
             $request,
             'internal',
-            "{$res['matched']} file PDF berhasil dicocokkan & diunggah ke MLOD Internal.",
+            "{$res['matched']} file PDF dari ZIP berhasil dicocokkan & diunggah ke MLOD Internal.",
             $warning
         );
     }
@@ -910,33 +960,50 @@ class MlodController extends Controller
         $this->authorizeImsUser();
 
         $validated = $request->validate([
-            'files' => ['required', 'array', 'min:1'],
-            'files.*' => ['file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+            'zip_file' => ['required', 'file', 'mimes:zip', 'max:51200'],
             'year_of_issue' => ['required', 'integer', 'min:1900', 'max:2100'],
             'source' => ['required', 'string', 'max:255'],
             'status' => ['required', 'string', Rule::in(['Aktif', 'Tidak Aktif'])],
             'auto_create' => ['nullable', 'boolean'],
         ]);
 
-        $res = $this->importService->bulkUploadExternalFiles(
-            $request->file('files'),
-            [
-                'year_of_issue' => (int) $validated['year_of_issue'],
-                'source' => $validated['source'],
-                'status' => $validated['status'],
-                'auto_create' => $request->boolean('auto_create'),
-            ],
-            (int) Auth::id()
-        );
+        $extracted = $this->importService->extractFilesFromZip($request->file('zip_file'), ['pdf', 'doc', 'docx', 'xls', 'xlsx']);
 
-        $warning = !empty($res['skipped'])
-            ? 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped'])
-            : null;
+        try {
+            if (empty($extracted['files'])) {
+                return response()->json([
+                    'message' => 'Tidak ada file dokumen valid (PDF/Word/Excel) di dalam arsip ZIP.',
+                    'errors' => ['zip_file' => ['Arsip ZIP tidak berisi file dokumen yang valid.']],
+                ], 422);
+            }
+
+            $res = $this->importService->bulkUploadExternalFiles(
+                $extracted['files'],
+                [
+                    'year_of_issue' => (int) $validated['year_of_issue'],
+                    'source' => $validated['source'],
+                    'status' => $validated['status'],
+                    'auto_create' => $request->boolean('auto_create'),
+                ],
+                (int) Auth::id()
+            );
+        } finally {
+            $this->importService->cleanupTempDir($extracted['temp_dir']);
+        }
+
+        $warnings = [];
+        if (!empty($res['skipped'])) {
+            $warnings[] = 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped']);
+        }
+        if (!empty($extracted['invalid_files'])) {
+            $warnings[] = 'File format tidak didukung diabaikan: ' . implode(', ', $extracted['invalid_files']);
+        }
+        $warning = !empty($warnings) ? implode(' | ', $warnings) : null;
 
         return $this->respondResult(
             $request,
             'external',
-            "Upload massal MLOD External selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
+            "Upload ZIP MLOD External selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
             $warning
         );
     }
@@ -963,33 +1030,50 @@ class MlodController extends Controller
         $this->authorizeImsUser();
 
         $validated = $request->validate([
-            'files' => ['required', 'array', 'min:1'],
-            'files.*' => ['file', 'mimes:pdf,doc,docx,xls,xlsx', 'max:15360'],
+            'zip_file' => ['required', 'file', 'mimes:zip', 'max:51200'],
             'year' => ['required', 'integer', 'min:1900', 'max:2100'],
             'source' => ['required', 'string', 'max:255'],
             'status' => ['required', 'string', Rule::in(['Tersimpan', 'Sudah dimusnahkan', 'Tidak Aktif'])],
             'auto_create' => ['nullable', 'boolean'],
         ]);
 
-        $res = $this->importService->bulkUploadArchiveFiles(
-            $request->file('files'),
-            [
-                'year' => (int) $validated['year'],
-                'source' => $validated['source'],
-                'status' => $validated['status'],
-                'auto_create' => $request->boolean('auto_create'),
-            ],
-            (int) Auth::id()
-        );
+        $extracted = $this->importService->extractFilesFromZip($request->file('zip_file'), ['pdf', 'doc', 'docx', 'xls', 'xlsx']);
 
-        $warning = !empty($res['skipped'])
-            ? 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped'])
-            : null;
+        try {
+            if (empty($extracted['files'])) {
+                return response()->json([
+                    'message' => 'Tidak ada file dokumen valid (PDF/Word/Excel) di dalam arsip ZIP.',
+                    'errors' => ['zip_file' => ['Arsip ZIP tidak berisi file dokumen yang valid.']],
+                ], 422);
+            }
+
+            $res = $this->importService->bulkUploadArchiveFiles(
+                $extracted['files'],
+                [
+                    'year' => (int) $validated['year'],
+                    'source' => $validated['source'],
+                    'status' => $validated['status'],
+                    'auto_create' => $request->boolean('auto_create'),
+                ],
+                (int) Auth::id()
+            );
+        } finally {
+            $this->importService->cleanupTempDir($extracted['temp_dir']);
+        }
+
+        $warnings = [];
+        if (!empty($res['skipped'])) {
+            $warnings[] = 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped']);
+        }
+        if (!empty($extracted['invalid_files'])) {
+            $warnings[] = 'File format tidak didukung diabaikan: ' . implode(', ', $extracted['invalid_files']);
+        }
+        $warning = !empty($warnings) ? implode(' | ', $warnings) : null;
 
         return $this->respondResult(
             $request,
             'archive',
-            "Upload massal Archive selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
+            "Upload ZIP Archive selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
             $warning
         );
     }

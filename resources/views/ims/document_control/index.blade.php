@@ -15,7 +15,7 @@
         <div>
             <h1 class="text-xl font-bold text-gray-900 dark:text-white">Monitoring Data</h1>
             <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-                Pantau progres approval pengajuan dokumen RFD secara real-time (jQuery AJAX)
+                Pantau progres approval pengajuan dokumen RFD secara real-time
             </p>
         </div>
 
@@ -70,9 +70,17 @@
     <!-- Filter Bar -->
     <div
         class="mb-6 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        @if (!$canViewAllDepts)
+            <div class="mb-3 flex items-center gap-2 text-xs font-medium text-gray-500 dark:text-gray-400">
+                <span class="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                    Departemen: {{ $user->departemen ?: '-' }}
+                </span>
+                <span>Menampilkan data pengajuan dokumen departemen Anda.</span>
+            </div>
+        @endif
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <input type="text" id="filterSearch" placeholder="Cari Req No / Doc No / Judul / Nama..."
-                class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white {{ $canViewAllDepts ? '' : 'lg:col-span-2' }}">
 
             <select id="filterStatus"
                 class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
@@ -92,23 +100,36 @@
                 @endforeach
             </select>
 
-            <select id="filterDept"
-                class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-                <option value="">Semua Departemen</option>
-                @foreach ($departments as $dp)
-                    <option value="{{ $dp }}" {{ request('dept') === $dp ? 'selected' : '' }}>
-                        {{ $dp }}</option>
-                @endforeach
-            </select>
+            @if ($canViewAllDepts)
+                <select id="filterDept"
+                    class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <option value="">Semua Departemen</option>
+                    @foreach ($departments as $dp)
+                        <option value="{{ $dp }}" {{ request('dept') === $dp ? 'selected' : '' }}>
+                            {{ $dp }}</option>
+                    @endforeach
+                </select>
+            @endif
 
+            <input type="date" id="filterDateFrom" value="{{ request('date_from') }}" title="Tanggal Mulai (Req Date)"
+                aria-label="Dari Tanggal"
+                class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+
+            <input type="date" id="filterDateTo" value="{{ request('date_to') }}" title="Tanggal Akhir (Req Date)"
+                aria-label="Sampai Tanggal"
+                class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+            <span class="text-xs text-gray-400">Filter tanggal berdasarkan Req Date (Dari Tanggal &ndash; Sampai Tanggal).</span>
             <div class="flex items-center gap-2">
                 <button type="button" id="refreshMonitoringBtn"
-                    class="flex-1 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">
+                    class="rounded-xl bg-brand-500 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-600 cursor-pointer">
                     Refresh Data
                 </button>
                 <button type="button" id="resetFilterBtn"
-                    class="rounded-xl border border-gray-200 px-3.5 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer">
-                    Reset
+                    class="rounded-xl border border-gray-200 px-3.5 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer">
+                    Reset Filter
                 </button>
             </div>
         </div>
@@ -122,6 +143,7 @@
                 <thead
                     class="bg-gray-50 text-xs font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
                     <tr>
+                        <th class="px-3 py-3">No.</th>
                         <th class="px-4 py-3">Req No. &amp; Tanggal</th>
                         <th class="px-4 py-3">Pemohon / Dept</th>
                         <th class="px-4 py-3">Dokumen</th>
@@ -133,7 +155,7 @@
                 </thead>
                 <tbody id="monitoringTableBody" class="divide-y divide-gray-100 dark:divide-gray-800">
                     <tr>
-                        <td colspan="7" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data pengajuan...
+                        <td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data pengajuan...
                         </td>
                     </tr>
                 </tbody>
@@ -235,10 +257,10 @@
             const $tbody = $('#monitoringTableBody');
             if (pageRows.length === 0) {
                 $tbody.html(
-                    '<tr><td colspan="7" class="px-4 py-10 text-center text-sm text-gray-400">Tidak ada data pengajuan yang sesuai filter.</td></tr>'
+                    '<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">Tidak ada data pengajuan yang sesuai filter.</td></tr>'
                 );
             } else {
-                const html = pageRows.map(function(row) {
+                const html = pageRows.map(function(row, index) {
                     const revText = (row.type_of_req === 'Revise' && row.revision_number) ?
                         ` (Rev. ${escHtml(row.revision_number)})` : '';
 
@@ -280,6 +302,9 @@
                     return `
                     <tr class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
                         <td class="px-4 py-3 align-top">
+                            <p class="font-semibold text-gray-900 dark:text-white">${escHtml(index + 1)}</p>
+                        </td>
+                        <td class="px-4 py-3 align-top">
                             <p class="font-semibold text-gray-900 dark:text-white">${escHtml(row.req_number)}</p>
                             <p class="text-xs text-gray-400">${escHtml(row.request_date_formatted)}</p>
                         </td>
@@ -316,19 +341,21 @@
         function loadMonitoringData(resetPage = true) {
             if (resetPage) monitoringPage = 1;
             $('#monitoringTableBody').html(
-                '<tr><td colspan="7" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data pengajuan...</td></tr>'
+                '<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data pengajuan...</td></tr>'
             );
             $.get("{{ route('ims.document-control.data') }}", {
                 status: $('#filterStatus').val(),
                 type_of_doc: $('#filterTypeOfDoc').val(),
-                dept: $('#filterDept').val()
+                dept: $('#filterDept').length ? $('#filterDept').val() : '',
+                date_from: $('#filterDateFrom').val(),
+                date_to: $('#filterDateTo').val()
             }).done(function(res) {
                 updateSummary(res.summary);
                 allMonitoringRows = res.data || [];
                 renderMonitoringTable();
             }).fail(function() {
                 $('#monitoringTableBody').html(
-                    '<tr><td colspan="7" class="px-4 py-10 text-center text-sm text-red-500">Gagal memuat data monitoring.</td></tr>'
+                    '<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-red-500">Gagal memuat data monitoring.</td></tr>'
                 );
             });
         }
@@ -336,7 +363,7 @@
         $(document).ready(function() {
             loadMonitoringData(true);
 
-            $('#filterStatus, #filterTypeOfDoc, #filterDept').on('change', function() {
+            $('#filterStatus, #filterTypeOfDoc, #filterDept, #filterDateFrom, #filterDateTo').on('change', function() {
                 loadMonitoringData(true);
             });
 
@@ -350,7 +377,7 @@
             });
 
             $('#resetFilterBtn').on('click', function() {
-                $('#filterSearch, #filterStatus, #filterTypeOfDoc, #filterDept').val('');
+                $('#filterSearch, #filterStatus, #filterTypeOfDoc, #filterDept, #filterDateFrom, #filterDateTo').val('');
                 loadMonitoringData(true);
             });
 

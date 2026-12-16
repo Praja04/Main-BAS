@@ -328,25 +328,8 @@
                         </div>
                     @endif
 
-                    @php
-                        $isDcCenterStep = $documentRequest->current_step_role === 'DC Center';
-                    @endphp
                     <form id="approvalActionForm" method="POST" action="{{ route('ims.document-control.approve', $documentRequest) }}" class="space-y-4">
                         @csrf
-                        @if ($isDcCenterStep)
-                            <div>
-                                <label for="issue_date" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
-                                    Issue Date <span class="text-red-500">*</span> <span class="font-normal normal-case text-gray-400">(wajib untuk Approve ke MLOD)</span>
-                                </label>
-                                <input type="date" name="issue_date" id="issue_date"
-                                    value="{{ old('issue_date', $documentRequest->issue_date?->format('Y-m-d') ?? $documentRequest->masterDocument?->issue_date?->format('Y-m-d') ?? '') }}"
-                                    class="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-                                <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                                    Tanggal terbit dokumen ini akan disimpan sebagai Issue Date di MLOD Internal.
-                                </p>
-                            </div>
-                        @endif
-
                         <div>
                             <label for="remarks" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
                                 Catatan / Remarks <span class="text-gray-400">(wajib untuk Revision / Reject)</span>
@@ -697,22 +680,9 @@
             Swal.fire({ icon: 'error', title: 'Gagal', html: htmlMsg });
         }
 
-        const isDcCenterStep = @json($documentRequest->current_step_role === 'DC Center');
-
         $('[data-approval-action]').on('click', function() {
             const action = $(this).data('approval-action');
             const remarks = ($('#remarks').val() || '').trim();
-            const issueDate = isDcCenterStep ? ($('#issue_date').val() || '').trim() : '';
-
-            if (isDcCenterStep && action === 'Approved' && issueDate === '') {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Issue Date Wajib Diisi',
-                    text: 'Silakan isi Issue Date terlebih dahulu sebelum menyetujui dokumen ke MLOD.'
-                });
-                $('#issue_date').trigger('focus');
-                return;
-            }
 
             if ((action === 'Revision' || action === 'Rejected') && remarks === '') {
                 Swal.fire({
@@ -730,9 +700,7 @@
                 : `Konfirmasi ${action}?`;
             const confirmText = willAutoReject
                 ? `Batas maksimal {{ $maxRevisions }}x revisi sudah tercapai. Pengajuan {{ $documentRequest->req_number }} akan otomatis berstatus Rejected.`
-                : (isDcCenterStep && action === 'Approved'
-                    ? `Pengajuan {{ $documentRequest->req_number }} akan disetujui dengan Issue Date ${issueDate} dan disinkronkan ke MLOD.`
-                    : `Pengajuan {{ $documentRequest->req_number }} akan diproses sebagai ${action}.`);
+                : `Pengajuan {{ $documentRequest->req_number }} akan diproses sebagai ${action}.`;
 
             Swal.fire({
                 title: confirmTitle,
@@ -754,7 +722,7 @@
                 $.ajax({
                     url: $('#approvalActionForm').attr('action'),
                     method: 'POST',
-                    data: { action: action, remarks: remarks, issue_date: issueDate },
+                    data: { action: action, remarks: remarks },
                     success: function(res) {
                         Swal.fire({
                             icon: 'success',

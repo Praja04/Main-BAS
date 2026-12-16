@@ -18,7 +18,7 @@
     <!-- Page Header & Breadcrumb -->
     <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-            <h1 class="text-xl font-bold text-gray-900 dark:text-white">IMS Dashboard TEST</h1>
+            <h1 class="text-xl font-bold text-gray-900 dark:text-white">IMS Dashboard</h1>
             <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
                 Integrated Management System &mdash; Document Control Workspace
             </p>

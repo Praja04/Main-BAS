@@ -8,8 +8,8 @@ return [
 
     'request_types' => [
         'New Doc.',
-        'Obsolete',
         'Revise',
+        'Obsolete',
     ],
 
     'max_revisions' => 2,

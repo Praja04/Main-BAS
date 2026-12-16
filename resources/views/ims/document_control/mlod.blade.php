@@ -18,14 +18,14 @@
                 @if (!$canManageMlod)
                     <span
                         class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                        Read & Download
+                        View &amp; Download
                     </span>
                 @endif
             </div>
             <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
                 {{ $canManageMlod
-                    ? 'Pengelolaan Master List Dokumen Internal, Dokumen Eksternal, dan Archive (jQuery AJAX)'
-                    : 'Daftar Master Dokumen Internal, Dokumen Eksternal, dan Archive (Akses Baca, Unduh & Export)' }}
+                    ? 'Pengelolaan Master List Dokumen Internal, Dokumen Eksternal, dan Archive'
+                    : 'Daftar Master Dokumen Internal, Dokumen Eksternal, dan Archive (Akses Lihat & Unduh)' }}
             </p>
         </div>
 
@@ -113,15 +113,15 @@
                     </button>
                     <button type="button" onclick="openBulkUploadModal('internal')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        <x-heroicon-o-document-duplicate class="h-4 w-4" />
-                        Upload PDF Massal
+                        <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
+                        Upload ZIP PDF
                     </button>
+                    <a id="exportInternalBtn" href="{{ route('ims.document-control.mlod.internal.export') }}"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                        <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
+                        Export PDF
+                    </a>
                 @endif
-                <a id="exportInternalBtn" href="{{ route('ims.document-control.mlod.internal.export') }}"
-                    class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                    <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
-                    Export PDF
-                </a>
             </div>
         </div>
 
@@ -193,20 +193,20 @@
                     </button>
                     <button type="button" onclick="openBulkUploadModal('external')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        <x-heroicon-o-document-duplicate class="h-4 w-4" />
-                        Upload Massal
+                        <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
+                        Upload ZIP Massal
                     </button>
                     <button type="button" onclick="openUploadModal('external')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
                         <x-heroicon-o-arrow-up-tray class="h-4 w-4" />
                         Upload 1 Row
                     </button>
+                    <a id="exportExternalBtn" href="{{ route('ims.document-control.mlod.external.export') }}"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                        <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
+                        Export PDF
+                    </a>
                 @endif
-                <a id="exportExternalBtn" href="{{ route('ims.document-control.mlod.external.export') }}"
-                    class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                    <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
-                    Export PDF
-                </a>
             </div>
         </div>
 
@@ -273,20 +273,20 @@
                     </button>
                     <button type="button" onclick="openBulkUploadModal('archive')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        <x-heroicon-o-document-duplicate class="h-4 w-4" />
-                        Upload Massal
+                        <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
+                        Upload ZIP Massal
                     </button>
                     <button type="button" onclick="openUploadModal('archive')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
                         <x-heroicon-o-arrow-up-tray class="h-4 w-4" />
                         Upload 1 Row
                     </button>
+                    <a id="exportArchiveBtn" href="{{ route('ims.document-control.mlod.archive.export') }}"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                        <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
+                        Export PDF
+                    </a>
                 @endif
-                <a id="exportArchiveBtn" href="{{ route('ims.document-control.mlod.archive.export') }}"
-                    class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                    <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
-                    Export PDF
-                </a>
             </div>
         </div>
 
@@ -634,7 +634,7 @@
                         <a id="importTemplateLink" href="#"
                             class="mt-2 inline-flex items-center gap-1 font-semibold underline hover:text-brand-600">
                             <x-heroicon-o-arrow-down-tray class="h-3.5 w-3.5" />
-                            Download Template CSV
+                            Download Template Excel (.xlsx)
                         </a>
                     </div>
                     <div>
@@ -712,12 +712,13 @@
 
                     <div>
                         <label class="mb-1 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
-                            Pilih Banyak File Sekaligus
+                            Pilih File Arsip (.zip)
                         </label>
-                        <input type="file" name="files[]" id="bulkFilesInput" multiple required
+                        <input type="file" name="zip_file" id="bulkFilesInput"
+                            accept=".zip,application/zip,application/x-zip-compressed" required
                             class="w-full rounded-xl border border-gray-200 p-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
                         <p id="bulkFilesCount" class="mt-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Belum
-                            ada file dipilih.</p>
+                            ada file ZIP dipilih.</p>
                         <ul id="bulkFilesPreview"
                             class="custom-scrollbar mt-2 max-h-32 space-y-1 overflow-y-auto text-xs text-gray-600 dark:text-gray-300">
                         </ul>
@@ -730,7 +731,7 @@
                         </button>
                         <button type="submit"
                             class="rounded-xl bg-brand-500 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">
-                            Upload Semua
+                            Extract &amp; Upload
                         </button>
                     </div>
                 </form>
@@ -739,13 +740,17 @@
     @endif
 
     <!-- Modal: Document Revision History & Audit Log (All Users) -->
-    <div id="historyModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-gray-900/60 p-4 backdrop-blur-sm">
-        <div class="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
+    <div id="historyModal"
+        class="fixed inset-0 z-50 hidden items-center justify-center bg-gray-900/60 p-4 backdrop-blur-sm">
+        <div
+            class="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
             <div class="flex items-start justify-between gap-3 border-b border-gray-100 px-6 py-4 dark:border-gray-800">
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
-                        <h3 id="historyModalTitle" class="text-base font-bold text-gray-900 dark:text-white">Riwayat Perubahan Dokumen</h3>
-                        <span id="historyModalBadge" class="hidden rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"></span>
+                        <h3 id="historyModalTitle" class="text-base font-bold text-gray-900 dark:text-white">Riwayat
+                            Perubahan Dokumen</h3>
+                        <span id="historyModalBadge"
+                            class="hidden rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"></span>
                     </div>
                     <p id="historyModalMeta" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400"></p>
                 </div>
@@ -961,7 +966,8 @@
                        <a href="${escHtml(row.download_url)}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Download</a>` :
                         `<span class="text-xs text-gray-400">No file</span>`;
                     const historyCount = Number(row.history_count || 0);
-                    const historyBtn = `<button type="button" onclick="openHistoryModal(${row.id})" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 cursor-pointer">History${historyCount > 0 ? ` (${historyCount})` : ''}</button>`;
+                    const historyBtn =
+                        `<button type="button" onclick="openHistoryModal(${row.id})" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 cursor-pointer">History${historyCount > 0 ? ` (${historyCount})` : ''}</button>`;
 
                     return `
                     <tr class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
@@ -978,8 +984,8 @@
                         <td class="px-3 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">${escHtml(row.pic || '-')}</td>
                         <td class="px-3 py-3 text-center whitespace-nowrap">
                             <div class="inline-flex items-center gap-1.5">${fileBtns}${historyBtn}${canManageMlod ? `
-                                <button type="button" onclick="openInternalModal('edit', ${row.id})" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">Edit</button>
-                                <button type="button" onclick="deleteMlodRow('internal', ${row.id})" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">Delete</button>` : ''}
+                                    <button type="button" onclick="openInternalModal('edit', ${row.id})" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">Edit</button>
+                                    <button type="button" onclick="deleteMlodRow('internal', ${row.id})" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">Delete</button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -1002,8 +1008,8 @@
                         <td class="px-4 py-3 whitespace-nowrap"><span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
                         <td class="px-4 py-3 text-center whitespace-nowrap">
                             <div class="inline-flex items-center gap-1.5">${dl}${canManageMlod ? `
-                                <button type="button" onclick="openExternalModal('edit', ${row.id})" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">Edit</button>
-                                <button type="button" onclick="deleteMlodRow('external', ${row.id})" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">Delete</button>` : ''}
+                                    <button type="button" onclick="openExternalModal('edit', ${row.id})" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">Edit</button>
+                                    <button type="button" onclick="deleteMlodRow('external', ${row.id})" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">Delete</button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -1029,8 +1035,8 @@
                         <td class="px-4 py-3 whitespace-nowrap"><span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
                         <td class="px-4 py-3 text-center whitespace-nowrap">
                             <div class="inline-flex items-center gap-1.5">${dl}${canManageMlod ? `
-                                <button type="button" onclick="openArchiveModal('edit', ${row.id})" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">Edit</button>
-                                <button type="button" onclick="deleteMlodRow('archive', ${row.id})" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">Delete</button>` : ''}
+                                    <button type="button" onclick="openArchiveModal('edit', ${row.id})" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">Edit</button>
+                                    <button type="button" onclick="deleteMlodRow('archive', ${row.id})" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">Delete</button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -1165,8 +1171,11 @@
 
             $('#historyModalTitle').text(`Riwayat Dokumen: ${row.doc_number || ''}`);
             $('#historyModalBadge').text(`Versi Aktif: Rev. ${row.revision_number ?? 0}`).removeClass('hidden');
-            $('#historyModalMeta').text(`${row.doc_title || '-'} • Issue Date: ${row.issue_date_formatted || '-'} • Status: ${row.status || '-'}`);
-            $('#historyTimelineBody').html('<div class="py-10 text-center text-sm text-gray-400">Memuat riwayat dokumen...</div>');
+            $('#historyModalMeta').text(
+                `${row.doc_title || '-'} • Issue Date: ${row.issue_date_formatted || '-'} • Status: ${row.status || '-'}`
+                );
+            $('#historyTimelineBody').html(
+                '<div class="py-10 text-center text-sm text-gray-400">Memuat riwayat dokumen...</div>');
             openModal('historyModal');
 
             $.get(row.history_url).done(function(res) {
@@ -1175,10 +1184,14 @@
 
                 $('#historyModalTitle').text(`Riwayat Dokumen: ${doc.doc_number || row.doc_number}`);
                 $('#historyModalBadge').text(`Versi Aktif: Rev. ${doc.revision_number ?? 0}`).removeClass('hidden');
-                $('#historyModalMeta').text(`${doc.doc_title || '-'} • Issue Date: ${doc.issue_date_formatted || '-'} • Status: ${doc.status || '-'}`);
+                $('#historyModalMeta').text(
+                    `${doc.doc_title || '-'} • Issue Date: ${doc.issue_date_formatted || '-'} • Status: ${doc.status || '-'}`
+                    );
 
                 if (!items.length) {
-                    $('#historyTimelineBody').html('<div class="py-10 text-center text-sm text-gray-400">Belum ada riwayat perubahan untuk dokumen ini.</div>');
+                    $('#historyTimelineBody').html(
+                        '<div class="py-10 text-center text-sm text-gray-400">Belum ada riwayat perubahan untuk dokumen ini.</div>'
+                        );
                     return;
                 }
 
@@ -1205,11 +1218,13 @@
                         </div>` : '';
 
                     const rfdLinkHtml = entry.rfd_url ?
-                        `<a href="${escHtml(entry.rfd_url)}" class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300">${escHtml(entry.req_number || 'Lihat RFD')}</a>` : '';
+                        `<a href="${escHtml(entry.rfd_url)}" class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300">${escHtml(entry.req_number || 'Lihat RFD')}</a>` :
+                        '';
 
                     const fileActionsHtml = entry.has_file ?
                         `<a href="${escHtml(entry.view_url)}" target="_blank" class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">View PDF</a>
-                         <a href="${escHtml(entry.download_url)}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Download</a>` : '';
+                         <a href="${escHtml(entry.download_url)}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Download</a>` :
+                        '';
 
                     return `
                         <div class="rounded-2xl border ${idx === 0 ? 'border-indigo-200 bg-indigo-50/20 dark:border-indigo-500/30 dark:bg-indigo-500/5' : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.02]'} p-4">
@@ -1235,17 +1250,18 @@
                             ${changesHtml}
 
                             ${(rfdLinkHtml || fileActionsHtml) ? `
-                                <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5 dark:border-gray-800">
-                                    ${fileActionsHtml}
-                                    ${rfdLinkHtml}
-                                    ${entry.original_file_name ? `<span class="ml-auto truncate text-[11px] text-gray-400">${escHtml(entry.original_file_name)}</span>` : ''}
-                                </div>` : ''}
+                                    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5 dark:border-gray-800">
+                                        ${fileActionsHtml}
+                                        ${rfdLinkHtml}
+                                        ${entry.original_file_name ? `<span class="ml-auto truncate text-[11px] text-gray-400">${escHtml(entry.original_file_name)}</span>` : ''}
+                                    </div>` : ''}
                         </div>`;
                 }).join('');
 
                 $('#historyTimelineBody').html(html);
             }).fail(function() {
-                $('#historyTimelineBody').html('<div class="py-10 text-center text-sm text-red-500">Gagal memuat riwayat dokumen.</div>');
+                $('#historyTimelineBody').html(
+                    '<div class="py-10 text-center text-sm text-red-500">Gagal memuat riwayat dokumen.</div>');
             });
         }
 
@@ -1377,7 +1393,7 @@
                 const $form = $('#bulkUploadForm');
                 $form[0].reset();
                 $form.data('target-tab', tab);
-                $('#bulkFilesCount').text('Belum ada file dipilih.');
+                $('#bulkFilesCount').text('Belum ada file ZIP dipilih.');
                 $('#bulkFilesPreview').empty();
 
                 const $defaultsBox = $('#bulkDefaultsFields');
@@ -1385,28 +1401,27 @@
                 const $sourceInput = $('#bulkSourceInput');
                 const $statusSelect = $('#bulkStatusSelect');
                 const $filesInput = $('#bulkFilesInput');
+                $filesInput.attr('accept', '.zip,application/zip,application/x-zip-compressed');
 
                 if (tab === 'internal') {
-                    $('#bulkUploadModalTitle').text('Upload PDF Massal - MLOD Internal');
+                    $('#bulkUploadModalTitle').text('Upload ZIP PDF Massal - MLOD Internal');
                     $form.attr('action', mlodRoutes.internalBulkUpload);
                     $('#bulkUploadHint').html(
-                        'Pilih banyak file PDF sekaligus. Sistem otomatis mencocokkan nama file dengan <strong>Doc. Number</strong> (tanda <code>/</code> boleh diganti <code>-</code> atau <code>_</code>, misalnya <code>BAS-MNL-01.pdf</code> &rarr; <code>BAS/MNL/01</code>).'
+                        'Unggah 1 file <strong>.zip</strong> berisi banyak file PDF. Sistem otomatis mengekstrak arsip ZIP dan mencocokkan nama file PDF dengan <strong>Doc. Number</strong> (tanda <code>/</code> boleh diganti <code>-</code> atau <code>_</code>, misalnya <code>BAS-MNL-01.pdf</code> &rarr; <code>BAS/MNL/01</code>).'
                     );
                     $defaultsBox.addClass('hidden');
                     $yearInput.prop('required', false).removeAttr('name');
                     $sourceInput.prop('required', false);
-                    $filesInput.attr('accept', 'application/pdf,.pdf');
                 } else {
                     $defaultsBox.removeClass('hidden');
                     $yearInput.prop('required', true).val(new Date().getFullYear());
                     $sourceInput.prop('required', true);
-                    $filesInput.attr('accept', '.pdf,.doc,.docx,.xls,.xlsx');
 
                     if (tab === 'external') {
-                        $('#bulkUploadModalTitle').text('Upload Massal - MLOD External');
+                        $('#bulkUploadModalTitle').text('Upload ZIP Massal - MLOD External');
                         $form.attr('action', mlodRoutes.externalBulkUpload);
                         $('#bulkUploadHint').text(
-                            'File dicocokkan berdasarkan Doc. Title. Jika belum ada dan opsi buat baris otomatis dicentang, baris baru dibuat memakai nama file sebagai Doc. Title.'
+                            'Unggah 1 file .zip berisi file PDF/Word/Excel. Sistem akan mengekstrak isinya dan mencocokkan berdasarkan Doc. Title. Jika belum ada dan opsi buat baris otomatis dicentang, baris baru dibuat memakai nama file.'
                         );
                         $('#bulkYearLabel').text('Default Year Of Issue');
                         $yearInput.attr('name', 'year_of_issue');
@@ -1414,10 +1429,10 @@
                         $statusSelect.html(
                             '<option value="Aktif">Aktif</option><option value="Tidak Aktif">Tidak Aktif</option>');
                     } else {
-                        $('#bulkUploadModalTitle').text('Upload Massal - Archive');
+                        $('#bulkUploadModalTitle').text('Upload ZIP Massal - Archive');
                         $form.attr('action', mlodRoutes.archiveBulkUpload);
                         $('#bulkUploadHint').text(
-                            'File dicocokkan berdasarkan Doc. Title. Jika belum ada dan opsi buat baris otomatis dicentang, baris baru dibuat memakai nama file sebagai Doc. Title.'
+                            'Unggah 1 file .zip berisi file PDF/Word/Excel. Sistem akan mengekstrak isinya dan mencocokkan berdasarkan Doc. Title. Jika belum ada dan opsi buat baris otomatis dicentang, baris baru dibuat memakai nama file.'
                         );
                         $('#bulkYearLabel').text('Default Year');
                         $yearInput.attr('name', 'year');
@@ -1431,17 +1446,17 @@
             }
 
             function deleteMlodRow(tab, id) {
-                const row = tab === 'internal'
-                    ? internalRows[id]
-                    : (tab === 'external' ? externalRows[id] : archiveRows[id]);
+                const row = tab === 'internal' ?
+                    internalRows[id] :
+                    (tab === 'external' ? externalRows[id] : archiveRows[id]);
                 if (!row) return;
 
                 let confirmText = row.doc_title || 'Data akan dihapus permanen.';
                 if (tab === 'internal') {
                     const relatedCount = row.related_requests_count || 0;
-                    confirmText = relatedCount > 0
-                        ? `Dokumen ${row.doc_number} beserta ${relatedCount} data transaksi registrasi (RFD) yang terhubung akan ikut terhapus permanen.`
-                        : `Dokumen ${row.doc_number} (${row.doc_title || ''}) akan dihapus permanen dari MLOD Internal.`;
+                    confirmText = relatedCount > 0 ?
+                        `Dokumen ${row.doc_number} beserta ${relatedCount} data transaksi registrasi (RFD) yang terhubung akan ikut terhapus permanen.` :
+                        `Dokumen ${row.doc_number} (${row.doc_title || ''}) akan dihapus permanen dari MLOD Internal.`;
                 }
 
                 Swal.fire({
@@ -1537,11 +1552,15 @@
 
             if (canManageMlod) {
                 $('#bulkFilesInput').on('change', function() {
-                    const files = Array.from(this.files || []);
-                    $('#bulkFilesCount').text(files.length ? `${files.length} file siap diupload:` :
-                        'Belum ada file dipilih.');
-                    $('#bulkFilesPreview').html(files.map(f =>
-                        `<li class="truncate">&bull; ${escHtml(f.name)}</li>`).join(''));
+                    const file = this.files && this.files[0];
+                    if (file) {
+                        const kb = Math.max(1, Math.round(file.size / 1024));
+                        $('#bulkFilesCount').text(`File ZIP siap diekstrak (${kb} KB):`);
+                        $('#bulkFilesPreview').html(`<li class="truncate">&bull; ${escHtml(file.name)}</li>`);
+                    } else {
+                        $('#bulkFilesCount').text('Belum ada file ZIP dipilih.');
+                        $('#bulkFilesPreview').empty();
+                    }
                 });
 
                 bindAjaxForm('#internalForm', 'internal', 'internalModal');

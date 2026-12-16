@@ -323,14 +323,16 @@ class DocumentControlService
                         );
                     }
                 } else {
+                    $reqDate = $docRequest->request_date?->toDateString() ?? now()->toDateString();
+
                     $docRequest->update([
                         'current_step_role' => null,
                         'status' => 'Completed',
-                        'issue_date' => $issueDate ?: $docRequest->issue_date,
+                        'issue_date' => $reqDate,
                         'completed_at' => now(),
                     ]);
 
-                    $this->syncMasterDocument($docRequest, $issueDate, $approver);
+                    $this->syncMasterDocument($docRequest, $reqDate, $approver);
 
                     $this->notifyUser(
                         $docRequest,
@@ -517,12 +519,14 @@ class DocumentControlService
 
         $previousSnapshot = $mlod ? $this->historyService->snapshot($mlod) : null;
 
-        $issueDate = $dcIssueDate
-            ?: $docRequest->issue_date?->toDateString()
-            ?: $mlod?->issue_date?->toDateString();
+        $reqDate = $docRequest->request_date?->toDateString() ?? now()->toDateString();
+
+        $issueDate = $isRevise || $isObsolete
+            ? ($mlod?->issue_date?->toDateString() ?? $reqDate)
+            : ($dcIssueDate ?: $reqDate);
 
         $revisionDate = ($isRevise || $isObsolete)
-            ? ($docRequest->request_date?->toDateString() ?? now()->toDateString())
+            ? $reqDate
             : null;
 
         $payload = [
@@ -534,7 +538,7 @@ class DocumentControlService
             'revision_number' => $isObsolete && $mlod ? $mlod->revision_number : $revNumber,
             'file_path' => $docRequest->file_path,
             'original_file_name' => $docRequest->original_file_name,
-            'effective_date' => $issueDate ?: now()->toDateString(),
+            'effective_date' => $revisionDate ?? $issueDate,
             'issue_date' => $issueDate,
             'revision_date' => $revisionDate,
             'status' => $isObsolete ? 'Tidak Aktif' : 'Aktif',

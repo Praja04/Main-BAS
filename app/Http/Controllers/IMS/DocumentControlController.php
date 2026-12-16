@@ -8,6 +8,7 @@ use App\Models\IMS\ImsMasterDocument;
 use App\Models\IMS\ImsNotification;
 use App\Services\IMS\DocumentControlService;
 use App\Services\IMS\DocumentHistoryService;
+use App\Services\IMS\PdfWatermarkService;
 use App\Services\OrganizationMasterService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -20,8 +21,31 @@ class DocumentControlController extends Controller
     public function __construct(
         protected DocumentControlService $service,
         protected OrganizationMasterService $orgService,
-        protected DocumentHistoryService $historyService
+        protected DocumentHistoryService $historyService,
+        protected PdfWatermarkService $watermarkService
     ) {
+    }
+
+    /**
+     * Restrict Monitoring Data query to the user's own department unless Admin or DC Center.
+     */
+    protected function applyMonitoringScope($query, $user): bool
+    {
+        $canViewAllDepts = $user && ($user->role === 'admin' || $this->service->isDcCenterUser($user));
+
+        if (!$canViewAllDepts && $user) {
+            $userDept = strtolower(trim((string) $user->departemen));
+            $query->where(function ($q) use ($user, $userDept) {
+                if ($userDept !== '') {
+                    $q->whereRaw('LOWER(TRIM(dept)) = ?', [$userDept])
+                        ->orWhere('user_id', $user->id);
+                } else {
+                    $q->where('user_id', $user->id);
+                }
+            });
+        }
+
+        return $canViewAllDepts;
     }
 
     /**
@@ -29,7 +53,11 @@ class DocumentControlController extends Controller
      */
     public function index(Request $request)
     {
-        $query = ImsDocumentRequest::with(['approvalSteps', 'user'])->latest();
+        $user = Auth::user();
+        $baseQuery = ImsDocumentRequest::query();
+        $canViewAllDepts = $this->applyMonitoringScope($baseQuery, $user);
+
+        $query = (clone $baseQuery)->with(['approvalSteps', 'user'])->latest();
 
         if ($search = trim((string) $request->query('search'))) {
             $query->where(function ($q) use ($search) {
@@ -48,21 +76,28 @@ class DocumentControlController extends Controller
             $query->where('type_of_doc', $typeOfDoc);
         }
 
-        if ($dept = $request->query('dept')) {
+        if ($canViewAllDepts && ($dept = $request->query('dept'))) {
             $query->where('dept', $dept);
+        }
+
+        if ($dateFrom = trim((string) $request->query('date_from', ''))) {
+            $query->whereDate('request_date', '>=', $dateFrom);
+        }
+
+        if ($dateTo = trim((string) $request->query('date_to', ''))) {
+            $query->whereDate('request_date', '<=', $dateTo);
         }
 
         $requests = $query->paginate(15)->withQueryString();
 
         $summary = [
-            'all' => ImsDocumentRequest::count(),
-            'pending' => ImsDocumentRequest::whereIn('status', ['Pending', 'In Progress'])->count(),
-            'revision' => ImsDocumentRequest::where('status', 'Revision')->count(),
-            'completed' => ImsDocumentRequest::where('status', 'Completed')->count(),
-            'rejected' => ImsDocumentRequest::where('status', 'Rejected')->count(),
+            'all' => (clone $baseQuery)->count(),
+            'pending' => (clone $baseQuery)->whereIn('status', ['Pending', 'In Progress'])->count(),
+            'revision' => (clone $baseQuery)->where('status', 'Revision')->count(),
+            'completed' => (clone $baseQuery)->where('status', 'Completed')->count(),
+            'rejected' => (clone $baseQuery)->where('status', 'Rejected')->count(),
         ];
 
-        $user = Auth::user();
         $service = $this->service;
         $departments = $this->orgService->getDepartmentNames();
 
@@ -71,16 +106,29 @@ class DocumentControlController extends Controller
             'summary',
             'user',
             'service',
-            'departments'
+            'departments',
+            'canViewAllDepts'
         ));
     }
 
     /**
-     * JSON dataset for Monitoring Data jQuery DataTable.
+     * JSON dataset for Monitoring Data table.
      */
     public function data(Request $request)
     {
-        $query = ImsDocumentRequest::with(['approvalSteps', 'user'])->latest();
+        $user = Auth::user();
+        $baseQuery = ImsDocumentRequest::query();
+        $canViewAllDepts = $this->applyMonitoringScope($baseQuery, $user);
+
+        if ($dateFrom = trim((string) $request->query('date_from', ''))) {
+            $baseQuery->whereDate('request_date', '>=', $dateFrom);
+        }
+
+        if ($dateTo = trim((string) $request->query('date_to', ''))) {
+            $baseQuery->whereDate('request_date', '<=', $dateTo);
+        }
+
+        $query = (clone $baseQuery)->with(['approvalSteps', 'user'])->latest();
 
         if ($status = $request->query('status')) {
             if ($status === 'Pending') {
@@ -94,11 +142,9 @@ class DocumentControlController extends Controller
             $query->where('type_of_doc', $typeOfDoc);
         }
 
-        if ($dept = $request->query('dept')) {
+        if ($canViewAllDepts && ($dept = $request->query('dept'))) {
             $query->where('dept', $dept);
         }
-
-        $user = Auth::user();
 
         $rows = $query->get()->map(function (ImsDocumentRequest $item) use ($user) {
             return [
@@ -128,11 +174,11 @@ class DocumentControlController extends Controller
         });
 
         $summary = [
-            'all' => ImsDocumentRequest::count(),
-            'pending' => ImsDocumentRequest::whereIn('status', ['Pending', 'In Progress'])->count(),
-            'revision' => ImsDocumentRequest::where('status', 'Revision')->count(),
-            'completed' => ImsDocumentRequest::where('status', 'Completed')->count(),
-            'rejected' => ImsDocumentRequest::where('status', 'Rejected')->count(),
+            'all' => (clone $baseQuery)->count(),
+            'pending' => (clone $baseQuery)->whereIn('status', ['Pending', 'In Progress'])->count(),
+            'revision' => (clone $baseQuery)->where('status', 'Revision')->count(),
+            'completed' => (clone $baseQuery)->where('status', 'Completed')->count(),
+            'rejected' => (clone $baseQuery)->where('status', 'Rejected')->count(),
         ];
 
         return response()->json([
@@ -282,28 +328,18 @@ class DocumentControlController extends Controller
             abort(403, 'Anda tidak memiliki wewenang untuk memproses step approval ini.');
         }
 
-        $isDcCenterStep = $documentRequest->current_step_role === 'DC Center';
-
         $validated = $request->validate([
             'action' => ['required', 'string', Rule::in(['Approved', 'Revision', 'Rejected'])],
             'remarks' => ['nullable', 'required_if:action,Revision,Rejected', 'string', 'max:2000'],
-            'issue_date' => [
-                'nullable',
-                Rule::requiredIf(fn () => $isDcCenterStep && $request->input('action') === 'Approved'),
-                'date',
-            ],
         ], [
             'remarks.required_if' => 'Catatan/alasan wajib diisi untuk aksi Revision atau Rejected.',
-            'issue_date.required' => 'Issue Date wajib diisi oleh DC Center sebelum melakukan Approve.',
-            'issue_date.date' => 'Format Issue Date tidak valid.',
         ]);
 
         $updated = $this->service->processApproval(
             $user,
             $documentRequest,
             $validated['action'],
-            $validated['remarks'] ?? null,
-            $validated['issue_date'] ?? null
+            $validated['remarks'] ?? null
         );
 
         $maxRevisions = $this->service->getMaxRevisions();
@@ -387,18 +423,19 @@ class DocumentControlController extends Controller
         $filename = $documentRequest->original_file_name ?: ($documentRequest->req_number . '.pdf');
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 
-        return response()->file($fullPath, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => $disposition . '; filename="' . addslashes($filename) . '"',
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, max-age=0, must-revalidate',
-        ]);
+        return $this->watermarkService->buildFileResponse(
+            $fullPath,
+            $filename,
+            $disposition,
+            Auth::user(),
+            $documentRequest
+        );
     }
 
     /**
      * Serve the pre-rendered official RFD form PDF from storage (generating once if missing).
      */
-    public function exportPdf(ImsDocumentRequest $documentRequest)
+    public function exportPdf(Request $request, ImsDocumentRequest $documentRequest)
     {
         $path = $this->service->getRfdPdfPath($documentRequest);
 
@@ -408,13 +445,15 @@ class DocumentControlController extends Controller
 
         $fullPath = Storage::disk('public')->path($path);
         $filename = $documentRequest->req_number . '.pdf';
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 
-        return response()->file($fullPath, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . addslashes($filename) . '"',
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, no-cache, must-revalidate',
-        ]);
+        return $this->watermarkService->buildFileResponse(
+            $fullPath,
+            $filename,
+            $disposition,
+            Auth::user(),
+            $documentRequest
+        );
     }
 
     /**
