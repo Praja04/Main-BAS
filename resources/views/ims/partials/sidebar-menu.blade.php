@@ -1,6 +1,7 @@
 @php
     $docControlActive = request()->routeIs('ims.document-control.*');
     $currentModule = request()->route('module');
+    $canManageImsMaster = app(\App\Services\IMS\DocumentControlService::class)->isDcCenterUser(Auth::user());
 @endphp
 
 <!-- Main Menu Group -->
@@ -148,6 +149,24 @@
     </h3>
 
     <ul class="flex flex-col gap-1">
+        @if ($canManageImsMaster)
+            <li>
+                <a href="{{ route('approval-workflows.index') }}"
+                    class="group menu-item {{ request()->routeIs('approval-workflows.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                    <x-heroicon-o-shield-check
+                        class="h-5 w-5 shrink-0 {{ request()->routeIs('approval-workflows.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}" />
+                    <span class="sidebar-text truncate">Master Approval</span>
+                </a>
+            </li>
+            <li>
+                <a href="{{ route('organization.index') }}"
+                    class="group menu-item {{ request()->routeIs('organization.*') ? 'menu-item-active' : 'menu-item-inactive' }}">
+                    <x-heroicon-o-building-office-2
+                        class="h-5 w-5 shrink-0 {{ request()->routeIs('organization.*') ? 'menu-item-icon-active' : 'menu-item-icon-inactive' }}" />
+                    <span class="sidebar-text truncate">Master Dept &amp; Divisi</span>
+                </a>
+            </li>
+        @endif
         <li>
             <a href="{{ route('dashboard.index') }}"
                 class="group menu-item {{ request()->routeIs('dashboard.*') ? 'menu-item-active' : 'menu-item-inactive' }}">

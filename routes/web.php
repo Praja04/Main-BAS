@@ -21,7 +21,7 @@ Route::get('/sso/redirect/{portal}', [AuthController::class, 'showLoginForm'])->
 Route::get('/portal/{target}', [DashboardController::class, 'generateTokenRedirect'])->name('portal.redirect.get');
 Route::post('/portal/{target}', [DashboardController::class, 'generateTokenRedirect'])->name('portal.redirect');
 
-//manage user
+//manage user (Admin only)
 Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::prefix('users')->as('users.')->group(function () {
         Route::get('/index', [AuthController::class, 'manage_user'])->name('index');
@@ -31,7 +31,10 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
         Route::post('/{id}', [AuthController::class, 'update'])->name('update'); // Update user
         Route::delete('/{id}', [AuthController::class, 'destroy'])->name('destroy'); // Hapus user
     });
+});
 
+// Master Approval & Master Dept/Divisi (Admin & DC Center)
+Route::middleware(['auth', \App\Http\Middleware\EnsureAdminOrDcCenter::class])->group(function () {
     Route::prefix('approval-workflows')->as('approval-workflows.')->group(function () {
         Route::get('/', [\App\Http\Controllers\ApprovalWorkflowController::class, 'index'])->name('index');
         Route::get('/data', [\App\Http\Controllers\ApprovalWorkflowController::class, 'data'])->name('data');

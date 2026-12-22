@@ -217,7 +217,7 @@
                                     @else
                                         <p class="mt-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
                                             Belum ada user yang cocok di Master Approval / User Management untuk role &amp; dept/divisi ini.
-                                            @if (Auth::user()?->role === 'admin')
+                                            @if (app(\App\Services\IMS\DocumentControlService::class)->isDcCenterUser(Auth::user()))
                                                 <a href="{{ route('approval-workflows.index') }}" class="underline hover:text-amber-700">Atur Plotting</a>
                                             @endif
                                         </p>

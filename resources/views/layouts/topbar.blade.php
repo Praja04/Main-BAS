@@ -31,29 +31,38 @@
                                     class="w-4 h-4 transition-transform duration-200" />
                             </button>
 
+                            @php
+                                $topbarUser = Auth::user();
+                                $isAdminUser = $topbarUser?->role === 'admin';
+                                $canManageImsMaster = app(\App\Services\IMS\DocumentControlService::class)->isDcCenterUser($topbarUser);
+                            @endphp
                             <div id="userMgmtDropdown"
                                 class="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl py-2 hidden border border-gray-100 z-50 transform origin-top-right transition-all">
-                                @if (Auth::user()?->role === 'admin')
+                                @if ($isAdminUser || $canManageImsMaster)
                                     <div class="px-4 py-1.5">
                                         <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
                                             Master Data
                                         </p>
                                     </div>
-                                    <a href="{{ route('users.index') }}"
-                                        class="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors {{ request()->routeIs('users.*') ? 'bg-primary-container/10 text-primary font-semibold' : 'text-on-surface hover:bg-primary-container/5 hover:text-primary' }}">
-                                        <x-heroicon-o-users class="w-5 h-5" />
-                                        Master User
-                                    </a>
-                                    <a href="{{ route('approval-workflows.index') }}"
-                                        class="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors {{ request()->routeIs('approval-workflows.*') ? 'bg-primary-container/10 text-primary font-semibold' : 'text-on-surface hover:bg-primary-container/5 hover:text-primary' }}">
-                                        <x-heroicon-o-shield-check class="w-5 h-5" />
-                                        Master Approval
-                                    </a>
-                                    <a href="{{ route('organization.index') }}"
-                                        class="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors {{ request()->routeIs('organization.*') ? 'bg-primary-container/10 text-primary font-semibold' : 'text-on-surface hover:bg-primary-container/5 hover:text-primary' }}">
-                                        <x-heroicon-o-building-office-2 class="w-5 h-5" />
-                                        Master Dept &amp; Divisi
-                                    </a>
+                                    @if ($isAdminUser)
+                                        <a href="{{ route('users.index') }}"
+                                            class="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors {{ request()->routeIs('users.*') ? 'bg-primary-container/10 text-primary font-semibold' : 'text-on-surface hover:bg-primary-container/5 hover:text-primary' }}">
+                                            <x-heroicon-o-users class="w-5 h-5" />
+                                            Master User
+                                        </a>
+                                    @endif
+                                    @if ($canManageImsMaster)
+                                        <a href="{{ route('approval-workflows.index') }}"
+                                            class="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors {{ request()->routeIs('approval-workflows.*') ? 'bg-primary-container/10 text-primary font-semibold' : 'text-on-surface hover:bg-primary-container/5 hover:text-primary' }}">
+                                            <x-heroicon-o-shield-check class="w-5 h-5" />
+                                            Master Approval
+                                        </a>
+                                        <a href="{{ route('organization.index') }}"
+                                            class="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors {{ request()->routeIs('organization.*') ? 'bg-primary-container/10 text-primary font-semibold' : 'text-on-surface hover:bg-primary-container/5 hover:text-primary' }}">
+                                            <x-heroicon-o-building-office-2 class="w-5 h-5" />
+                                            Master Dept &amp; Divisi
+                                        </a>
+                                    @endif
 
                                     <div class="h-px bg-gray-100 my-1.5 mx-2"></div>
                                 @endif
