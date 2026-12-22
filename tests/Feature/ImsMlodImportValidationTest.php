@@ -441,4 +441,80 @@ class ImsMlodImportValidationTest extends TestCase
         $this->assertNotNull($docSpacedDash->fresh()->file_path);
         $this->assertNotNull($docColonPipe->fresh()->file_path);
     }
+
+    public function test_mlod_internal_import_and_sync_btn_normalize_dept_and_div_codes_to_master_names(): void
+    {
+        $dc = $this->makeDcCenterUser();
+
+        $regular = User::create([
+            'username' => 'reg_sync_' . uniqid(),
+            'email' => 'reg_sync_' . uniqid() . '@example.com',
+            'password' => Hash::make('password123'),
+            'nama_lengkap' => 'Regular User',
+            'nik' => random_int(10000000, 99999999),
+            'role' => 'user',
+            'departemen' => 'Engineering',
+            'bagian' => 'Manufacturing',
+            'jabatan' => 'Staff',
+            'is_active' => true,
+        ]);
+
+        // 1. Existing rows stored with dept/div codes + 1 unknown dept code
+        $rowEng = ImsMasterDocument::create([
+            'doc_number' => 'SOP/SYNC/001-' . uniqid(),
+            'doc_title' => 'Sync ENG',
+            'type_of_doc' => 'SOP',
+            'dept' => 'ENG',
+            'div' => 'MFG',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        $rowUnknown = ImsMasterDocument::create([
+            'doc_number' => 'SOP/SYNC/002-' . uniqid(),
+            'doc_title' => 'Sync Unknown',
+            'type_of_doc' => 'SOP',
+            'dept' => 'ZZZ_UNKNOWN',
+            'div' => 'TEC',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        // Non-DC Center user forbidden
+        $this->actingAs($regular)
+            ->postJson(route('ims.document-control.mlod.internal.sync-org'))
+            ->assertForbidden();
+
+        // DC Center syncs existing records
+        $syncResp = $this->actingAs($dc)
+            ->postJson(route('ims.document-control.mlod.internal.sync-org'));
+
+        $syncResp->assertOk()->assertJson([
+            'success' => true,
+            'status' => 'warning',
+        ]);
+        $this->assertContains('ZZZ_UNKNOWN', $syncResp->json('details'));
+
+        $this->assertSame('Engineering', $rowEng->fresh()->dept);
+        $this->assertSame('Manufacturing', $rowEng->fresh()->div);
+        $this->assertSame('Technical', $rowUnknown->fresh()->div);
+
+        // 2. Future Excel/CSV import using codes auto-maps to official names
+        $importedNum = 'SOP/AUTO-MAP/' . uniqid();
+        $csv = implode("\n", [
+            'Doc. Number,Doc. Title,Type of Doc,Dept,Div,Versi,Issue Date,Revision Date,Usage Status,PIC',
+            "{$importedNum},Auto Map Dept,SOP,PRD,MFG,0,2026-12-01,,Aktif,Budi",
+        ]);
+
+        $importResp = $this->actingAs($dc)->postJson(route('ims.document-control.mlod.internal.import'), [
+            'import_file' => UploadedFile::fake()->createWithContent('mlod-automap.csv', $csv),
+        ]);
+        $importResp->assertOk();
+
+        $this->assertDatabaseHas('ims_master_documents', [
+            'doc_number' => $importedNum,
+            'dept' => 'Production',
+            'div' => 'Manufacturing',
+        ]);
+    }
 }

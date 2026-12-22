@@ -123,6 +123,11 @@
                         <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
                         Upload PDF / ZIP
                     </button>
+                    <button type="button" onclick="syncMlodInternalOrg()"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">
+                        <x-heroicon-o-arrow-path class="h-4 w-4" />
+                        Sync Dept
+                    </button>
                     <a id="exportInternalBtn" href="{{ route('ims.document-control.mlod.internal.export') }}"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
                         <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
@@ -789,6 +794,7 @@
             internalStore: "{{ route('ims.document-control.mlod.internal.store') }}",
             internalUpdateBase: "{{ url('/ims/document-control/mlod/internal') }}",
             internalImport: "{{ route('ims.document-control.mlod.internal.import') }}",
+            internalSyncOrg: "{{ route('ims.document-control.mlod.internal.sync-org') }}",
             internalBulkUpload: "{{ route('ims.document-control.mlod.internal.bulk-upload') }}",
             internalExportBase: "{{ route('ims.document-control.mlod.internal.export') }}",
             externalStore: "{{ route('ims.document-control.mlod.external.store') }}",
@@ -1486,6 +1492,35 @@
                     }
                 }
                 openModal('bulkUploadModal');
+            }
+
+            function syncMlodInternalOrg() {
+                Swal.fire({
+                    title: 'Sinkronkan Dept & Divisi?',
+                    text: 'Kode Dept / Divisi (misal ENG, PRD, WRH) di MLOD Internal akan disesuaikan menjadi nama resmi sesuai Master Dept & Divisi.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonColor: '#af101a',
+                    confirmButtonText: 'Ya, Sinkronkan',
+                    cancelButtonText: 'Batal'
+                }).then(result => {
+                    if (!result.isConfirmed) return;
+                    Swal.fire({
+                        title: 'Menyinkronkan...',
+                        allowOutsideClick: false,
+                        didOpen: () => Swal.showLoading()
+                    });
+                    $.ajax({
+                        url: mlodRoutes.internalSyncOrg,
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrfToken,
+                            'Accept': 'application/json'
+                        },
+                        success: res => handleAjaxSuccess(res, 'internal', null),
+                        error: showAjaxError
+                    });
+                });
             }
 
             function deleteMlodRow(tab, id) {

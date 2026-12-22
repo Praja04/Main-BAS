@@ -103,6 +103,7 @@ Route::middleware('auth')->group(function () {
                 // MLOD Internal
                 Route::post('/internal', [\App\Http\Controllers\IMS\MlodController::class, 'storeInternal'])->name('internal.store');
                 Route::post('/internal/import', [\App\Http\Controllers\IMS\MlodController::class, 'importInternal'])->name('internal.import');
+                Route::post('/internal/sync-org', [\App\Http\Controllers\IMS\MlodController::class, 'syncInternalOrg'])->name('internal.sync-org');
                 Route::post('/internal/bulk-upload', [\App\Http\Controllers\IMS\MlodController::class, 'bulkUploadInternalFiles'])->name('internal.bulk-upload');
                 Route::get('/internal/export', [\App\Http\Controllers\IMS\MlodController::class, 'exportInternal'])->name('internal.export');
                 Route::get('/internal/history/{history}/view', [\App\Http\Controllers\IMS\MlodController::class, 'viewHistoryFile'])->name('internal.history.view');

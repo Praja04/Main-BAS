@@ -1019,6 +1019,31 @@ class MlodController extends Controller
         );
     }
 
+    public function syncInternalOrg(Request $request)
+    {
+        $this->authorizeImsUser();
+
+        $res = $this->importService->syncMasterDeptAndDiv();
+        $message = $res['updated_rows'] > 0
+            ? "Sinkronisasi selesai: {$res['updated_rows']} baris MLOD diperbarui ({$res['updated_dept']} Dept, {$res['updated_div']} Divisi)."
+            : 'Semua Dept & Divisi di MLOD Internal sudah sesuai dengan Master Dept & Divisi.';
+
+        $details = $res['unmapped_depts'] ?? [];
+        $warning = $details !== []
+            ? 'Beberapa Dept di MLOD belum terdaftar di Master Dept:'
+            : null;
+        $status = $details !== [] ? 'warning' : null;
+
+        return $this->respondResult(
+            $request,
+            'internal',
+            $message,
+            $warning,
+            $details,
+            $status
+        );
+    }
+
     /**
      * Collect direct uploaded files and/or extract files from uploaded ZIP archives.
      *

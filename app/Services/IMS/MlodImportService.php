@@ -2,6 +2,8 @@
 
 namespace App\Services\IMS;
 
+use App\Models\Department;
+use App\Models\Division;
 use App\Models\IMS\ImsArchiveDocument;
 use App\Models\IMS\ImsDocumentHistory;
 use App\Models\IMS\ImsDocumentRequest;
@@ -128,7 +130,10 @@ class MlodImportService
             return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
         }
 
-        DB::transaction(function () use ($rows, $actor, &$created, &$skipped, &$issues) {
+        $deptLookup = $this->buildDepartmentLookup();
+        $divLookup = $this->buildDivisionLookup();
+
+        DB::transaction(function () use ($rows, $actor, $deptLookup, $divLookup, &$created, &$skipped, &$issues) {
             foreach ($rows as $idx => $row) {
                 $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
                 $docNumber = $this->firstNonEmpty($row, ['docnumber', 'nodokumen', 'nomor']);
@@ -150,8 +155,10 @@ class MlodImportService
                 $typeRaw = $this->firstNonEmpty($row, ['typeofdoc', 'type', 'jenisdokumen']);
                 $typeOfDoc = $this->normalizeTypeOfDoc($typeRaw !== '' ? $typeRaw : 'SOP');
 
-                $dept = $this->firstNonEmpty($row, ['dept', 'departemen']) ?: null;
-                $div = $this->firstNonEmpty($row, ['div', 'divisi']) ?: null;
+                $rawDept = $this->firstNonEmpty($row, ['dept', 'departemen']);
+                $rawDiv = $this->firstNonEmpty($row, ['div', 'divisi']);
+                $dept = $this->resolveMasterName($rawDept !== '' ? $rawDept : null, $deptLookup);
+                $div = $this->resolveMasterName($rawDiv !== '' ? $rawDiv : null, $divLookup);
 
                 $versiRaw = $this->firstNonEmpty($row, ['versi', 'revision', 'revisionnumber', 'rev']);
                 if ($versiRaw !== '' && (!is_numeric($versiRaw) || (int) $versiRaw < 0)) {
@@ -746,6 +753,124 @@ class MlodImportService
     protected function normalizeHeader(string $header): string
     {
         return (string) preg_replace('/[^a-z0-9]/', '', strtolower($header));
+    }
+
+    /**
+     * Synchronize existing MLOD Internal dept & div values from Master codes to official names.
+     *
+     * @return array{updated_rows: int, updated_dept: int, updated_div: int, unmapped_depts: array<int, string>}
+     */
+    public function syncMasterDeptAndDiv(): array
+    {
+        $deptLookup = $this->buildDepartmentLookup();
+        $divLookup = $this->buildDivisionLookup();
+        $validDeptNames = Department::query()
+            ->pluck('name')
+            ->map(fn ($name) => strtolower(trim((string) $name)))
+            ->filter(fn ($name) => $name !== '')
+            ->flip()
+            ->all();
+
+        $updatedRows = 0;
+        $updatedDept = 0;
+        $updatedDiv = 0;
+        $unmappedDepts = [];
+
+        DB::transaction(function () use ($deptLookup, $divLookup, $validDeptNames, &$updatedRows, &$updatedDept, &$updatedDiv, &$unmappedDepts) {
+            ImsMasterDocument::query()
+                ->select(['id', 'dept', 'div'])
+                ->chunkById(500, function ($docs) use ($deptLookup, $divLookup, $validDeptNames, &$updatedRows, &$updatedDept, &$updatedDiv, &$unmappedDepts) {
+                    foreach ($docs as $doc) {
+                        $newDept = $this->resolveMasterName($doc->dept, $deptLookup);
+                        $newDiv = $this->resolveMasterName($doc->div, $divLookup);
+
+                        $dirty = [];
+                        if ($newDept !== $doc->dept) {
+                            $dirty['dept'] = $newDept;
+                            $updatedDept++;
+                        }
+                        if ($newDiv !== $doc->div) {
+                            $dirty['div'] = $newDiv;
+                            $updatedDiv++;
+                        }
+
+                        if ($dirty !== []) {
+                            ImsMasterDocument::whereKey($doc->id)->update($dirty);
+                            $updatedRows++;
+                        }
+
+                        $cleanDept = trim((string) $newDept);
+                        if ($cleanDept !== '' && !isset($validDeptNames[strtolower($cleanDept)])) {
+                            $unmappedDepts[strtolower($cleanDept)] = $cleanDept;
+                        }
+                    }
+                });
+        });
+
+        $unmappedList = array_values($unmappedDepts);
+        natcasesort($unmappedList);
+
+        return [
+            'updated_rows' => $updatedRows,
+            'updated_dept' => $updatedDept,
+            'updated_div' => $updatedDiv,
+            'unmapped_depts' => array_values($unmappedList),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function buildDepartmentLookup(): array
+    {
+        $map = [];
+        foreach (Department::query()->get(['code', 'name']) as $dept) {
+            $name = trim((string) $dept->name);
+            if ($name === '') {
+                continue;
+            }
+            $code = strtolower(trim((string) $dept->code));
+            if ($code !== '') {
+                $map[$code] = $name;
+            }
+            $map[strtolower($name)] = $name;
+        }
+
+        return $map;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function buildDivisionLookup(): array
+    {
+        $map = [];
+        foreach (Division::query()->get(['code', 'name']) as $div) {
+            $name = trim((string) $div->name);
+            if ($name === '') {
+                continue;
+            }
+            $code = strtolower(trim((string) $div->code));
+            if ($code !== '') {
+                $map[$code] = $name;
+            }
+            $map[strtolower($name)] = $name;
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  array<string, string>  $lookup
+     */
+    protected function resolveMasterName(?string $value, array $lookup): ?string
+    {
+        $clean = trim((string) $value);
+        if ($clean === '') {
+            return $value === null ? null : '';
+        }
+
+        return $lookup[strtolower($clean)] ?? $clean;
     }
 
     protected function normalizeIdentifier(string $value): string
