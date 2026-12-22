@@ -218,6 +218,17 @@ class ApprovalWorkflowController extends Controller
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'is_active' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:255'],
+        ], [
+            'module.required' => 'Modul wajib dipilih.',
+            'module.in' => 'Modul yang dipilih tidak valid.',
+            'approval_role.required' => 'Role approval wajib dipilih.',
+            'approval_role.in' => 'Role approval yang dipilih tidak valid.',
+            'dept.required' => 'Departemen wajib dipilih.',
+            'dept.in' => 'Departemen yang dipilih tidak terdaftar di Master Dept.',
+            'div.required' => 'Divisi/Bagian wajib dipilih.',
+            'div.in' => 'Divisi/Bagian yang dipilih tidak terdaftar di Master Divisi.',
+            'user_id.required' => 'User approver wajib dipilih.',
+            'user_id.exists' => 'User approver yang dipilih tidak ditemukan.',
         ]);
 
         $validated['is_active'] = $request->has('is_active')

@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Department;
+use App\Models\Division;
+use App\Models\IMS\ImsMasterDocument;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
@@ -79,5 +82,53 @@ class MasterAccessControlTest extends TestCase
             ->assertOk()
             ->assertDontSee('Master Approval')
             ->assertDontSee('Master Dept &amp; Divisi', false);
+    }
+
+    public function test_validation_errors_return_clear_indonesian_messages_instead_of_translation_keys(): void
+    {
+        $admin = $this->makeUser(['role' => 'admin']);
+        $code = 'TST' . random_int(100, 999);
+        $deptName = 'Dept Unik ' . uniqid();
+        $divName = 'Div Unik ' . uniqid();
+
+        Department::create(['code' => $code, 'name' => $deptName, 'is_active' => true]);
+        Division::create(['code' => 'DV' . random_int(10, 99), 'name' => $divName, 'is_active' => true]);
+
+        $dupDeptResp = $this->actingAs($admin)->postJson(route('organization.departments.store'), [
+            'code' => $code,
+            'name' => $deptName,
+        ]);
+        $dupDeptResp->assertStatus(422)
+            ->assertJsonFragment(['code' => ['Kode departemen sudah terdaftar. Gunakan kode lain.']])
+            ->assertJsonFragment(['name' => ['Nama departemen sudah terdaftar. Gunakan nama lain.']]);
+
+        $dupDivResp = $this->actingAs($admin)->postJson(route('organization.divisions.store'), [
+            'name' => $divName,
+        ]);
+        $dupDivResp->assertStatus(422)
+            ->assertJsonFragment(['name' => ['Nama divisi/bagian sudah terdaftar. Gunakan nama lain.']]);
+
+        $docNum = 'SOP/VAL/' . uniqid();
+        ImsMasterDocument::create([
+            'doc_number' => $docNum,
+            'doc_title' => 'Existing Doc',
+            'type_of_doc' => 'SOP',
+            'dept' => $deptName,
+            'div' => $divName,
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        $dupMlodResp = $this->actingAs($admin)->postJson(route('ims.document-control.mlod.internal.store'), [
+            'doc_number' => $docNum,
+            'doc_title' => 'Duplicate MLOD',
+            'type_of_doc' => 'SOP',
+            'dept' => $deptName,
+            'div' => $divName,
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+        $dupMlodResp->assertStatus(422)
+            ->assertJsonFragment(['doc_number' => ['Nomor dokumen (Doc. Number) sudah terdaftar di MLOD Internal.']]);
     }
 }

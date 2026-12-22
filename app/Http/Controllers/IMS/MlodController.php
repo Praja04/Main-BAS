@@ -378,6 +378,12 @@ class MlodController extends Controller
             'status' => ['required', 'string', Rule::in(['Aktif', 'Tidak Aktif'])],
             'pic' => ['nullable', 'string', 'max:255'],
             'file_upload' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+        ], [
+            'doc_number.required' => 'Nomor dokumen (Doc. Number) wajib diisi.',
+            'doc_number.unique' => 'Nomor dokumen (Doc. Number) sudah terdaftar di MLOD Internal.',
+            'doc_title.required' => 'Judul dokumen (Doc. Title) wajib diisi.',
+            'file_upload.mimes' => 'File dokumen MLOD Internal harus berformat PDF.',
+            'file_upload.max' => 'Ukuran file PDF maksimal 10 MB.',
         ]);
 
         $filePath = null;
@@ -432,6 +438,12 @@ class MlodController extends Controller
             'status' => ['required', 'string', Rule::in(['Aktif', 'Tidak Aktif'])],
             'pic' => ['nullable', 'string', 'max:255'],
             'file_upload' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+        ], [
+            'doc_number.required' => 'Nomor dokumen (Doc. Number) wajib diisi.',
+            'doc_number.unique' => 'Nomor dokumen (Doc. Number) sudah digunakan oleh dokumen lain di MLOD Internal.',
+            'doc_title.required' => 'Judul dokumen (Doc. Title) wajib diisi.',
+            'file_upload.mimes' => 'File dokumen MLOD Internal harus berformat PDF.',
+            'file_upload.max' => 'Ukuran file PDF maksimal 10 MB.',
         ]);
 
         $previousSnapshot = $this->historyService->snapshot($document);
@@ -1098,6 +1110,12 @@ class MlodController extends Controller
             'upload_files' => ['required_without:zip_file', 'array', 'min:1'],
             'upload_files.*' => ['file', 'mimes:pdf,zip', 'max:51200'],
             'zip_file' => ['required_without:upload_files', 'file', 'mimes:zip', 'max:51200'],
+        ], [
+            'upload_files.required_without' => 'Pilih minimal 1 file PDF atau arsip ZIP.',
+            'upload_files.*.mimes' => 'File harus berformat PDF atau ZIP.',
+            'upload_files.*.max' => 'Ukuran maksimal tiap file adalah 50 MB.',
+            'zip_file.mimes' => 'File arsip harus berformat ZIP.',
+            'zip_file.max' => 'Ukuran maksimal file ZIP adalah 50 MB.',
         ]);
 
         $collected = $this->collectBulkUploadFiles($request, ['pdf']);

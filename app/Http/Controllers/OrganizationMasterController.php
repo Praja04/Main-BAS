@@ -210,6 +210,12 @@ class OrganizationMasterController extends Controller
             'code' => ['nullable', 'string', 'max:20', Rule::unique('departments', 'code')->ignore($ignoreId)],
             'name' => ['required', 'string', 'max:100', Rule::unique('departments', 'name')->ignore($ignoreId)],
             'is_active' => ['nullable', 'boolean'],
+        ], [
+            'code.unique' => 'Kode departemen sudah terdaftar. Gunakan kode lain.',
+            'code.max' => 'Kode departemen maksimal 20 karakter.',
+            'name.required' => 'Nama departemen wajib diisi.',
+            'name.unique' => 'Nama departemen sudah terdaftar. Gunakan nama lain.',
+            'name.max' => 'Nama departemen maksimal 100 karakter.',
         ]);
 
         $validated['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
@@ -232,6 +238,12 @@ class OrganizationMasterController extends Controller
             'code' => ['nullable', 'string', 'max:20'],
             'name' => ['required', 'string', 'max:100', Rule::unique('divisions', 'name')->ignore($ignoreId)],
             'is_active' => ['nullable', 'boolean'],
+        ], [
+            'department_id.exists' => 'Departemen induk yang dipilih tidak ditemukan.',
+            'code.max' => 'Kode divisi/bagian maksimal 20 karakter.',
+            'name.required' => 'Nama divisi/bagian wajib diisi.',
+            'name.unique' => 'Nama divisi/bagian sudah terdaftar. Gunakan nama lain.',
+            'name.max' => 'Nama divisi/bagian maksimal 100 karakter.',
         ]);
 
         $validated['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
