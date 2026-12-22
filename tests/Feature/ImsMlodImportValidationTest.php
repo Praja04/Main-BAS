@@ -281,4 +281,14 @@ class ImsMlodImportValidationTest extends TestCase
         $this->assertStringContainsString("Year '1800' harus angka 1900-2100", $invalidArchiveResp->json('details.0'));
         $this->assertStringContainsString('Doc. Title wajib diisi', $invalidArchiveResp->json('details.0'));
     }
+
+    public function test_mlod_internal_export_pdf_succeeds(): void
+    {
+        $dc = $this->makeDcCenterUser();
+
+        $response = $this->actingAs($dc)->get(route('ims.document-control.mlod.internal.export'));
+
+        $response->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $response->headers->get('Content-Type'));
+    }
 }

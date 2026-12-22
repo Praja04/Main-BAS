@@ -9,7 +9,7 @@
             margin: 12mm 10mm;
         }
         body {
-            font-family: DejaVu Sans, Arial, sans-serif;
+            font-family: Helvetica, Arial, sans-serif;
             font-size: 9px;
             color: #1f2937;
             line-height: 1.35;
@@ -51,8 +51,11 @@
             font-size: 8.5px;
             text-transform: uppercase;
         }
-        .data-table tr:nth-child(even) td {
-            background-color: #f9fafb;
+        .c {
+            text-align: center;
+        }
+        .b {
+            font-weight: bold;
         }
         .status-aktif {
             color: #166534;
@@ -118,13 +121,13 @@
             @forelse ($rows as $idx => $row)
                 @php $isAktif = in_array($row->status, ['Aktif', 'Active']); @endphp
                 <tr>
-                    <td style="text-align: center;">{{ $idx + 1 }}</td>
-                    <td><strong>{{ $row->doc_number }}</strong></td>
+                    <td class="c">{{ $idx + 1 }}</td>
+                    <td class="b">{{ $row->doc_number }}</td>
                     <td>{{ $row->doc_title }}</td>
                     <td>{{ $row->type_of_doc }}</td>
                     <td>{{ $row->dept ?: '-' }}</td>
                     <td>{{ $row->div ?: '-' }}</td>
-                    <td style="text-align: center;">{{ $row->revision_number }}</td>
+                    <td class="c">{{ $row->revision_number }}</td>
                     <td>{{ $row->issue_date?->format('d M Y') ?: '-' }}</td>
                     <td>{{ $row->revision_date?->format('d M Y') ?: '-' }}</td>
                     <td class="{{ $isAktif ? 'status-aktif' : 'status-nonaktif' }}">{{ $isAktif ? 'Aktif' : 'Tidak Aktif' }}</td>

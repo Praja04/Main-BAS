@@ -595,6 +595,9 @@ class MlodController extends Controller
     {
         $this->authorizeImsUser();
 
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(180);
+
         $query = ImsMasterDocument::query()->orderBy('doc_number');
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($q) use ($search) {
@@ -608,7 +611,18 @@ class MlodController extends Controller
             $query->where('status', $status);
         }
 
-        $rows = $query->get();
+        $rows = $query->get([
+            'doc_number',
+            'doc_title',
+            'type_of_doc',
+            'dept',
+            'div',
+            'revision_number',
+            'issue_date',
+            'revision_date',
+            'status',
+            'pic',
+        ]);
         $filename = 'mlod-internal-' . now()->format('Ymd') . '.pdf';
 
         return Pdf::loadView('ims.pdf.mlod-internal', compact('rows', 'status'))
@@ -745,6 +759,9 @@ class MlodController extends Controller
     {
         $this->authorizeImsUser();
 
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(180);
+
         $query = ImsExternalDocument::query()->orderByDesc('year_of_issue')->orderBy('doc_title');
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($q) use ($search) {
@@ -756,7 +773,7 @@ class MlodController extends Controller
             $query->where('status', $status);
         }
 
-        $rows = $query->get();
+        $rows = $query->get(['year_of_issue', 'doc_title', 'source', 'status']);
         $filename = 'mlod-external-' . now()->format('Ymd') . '.pdf';
 
         return Pdf::loadView('ims.pdf.mlod-external', compact('rows'))
@@ -893,6 +910,9 @@ class MlodController extends Controller
     {
         $this->authorizeImsUser();
 
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(180);
+
         $query = ImsArchiveDocument::query()->orderByDesc('year')->orderBy('doc_title');
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($q) use ($search) {
@@ -904,7 +924,7 @@ class MlodController extends Controller
             $query->where('status', $status);
         }
 
-        $rows = $query->get();
+        $rows = $query->get(['year', 'doc_title', 'source', 'status']);
         $filename = 'mlod-archive-' . now()->format('Ymd') . '.pdf';
 
         return Pdf::loadView('ims.pdf.mlod-archive', compact('rows'))
