@@ -236,6 +236,39 @@ class DocumentControlController extends Controller
     }
 
     /**
+     * Reject duplicate doc_number when submitting or resubmitting a "New Doc." request.
+     */
+    protected function newDocNumberUniqueRule(string $typeOfReq, ?int $ignoreRequestId = null): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($typeOfReq, $ignoreRequestId) {
+            if ($typeOfReq !== 'New Doc.') {
+                return;
+            }
+
+            $normalized = strtolower(trim((string) $value));
+            if ($normalized === '') {
+                return;
+            }
+
+            if (ImsMasterDocument::whereRaw('LOWER(TRIM(doc_number)) = ?', [$normalized])->exists()) {
+                $fail("Doc. Number '{$value}' sudah terdaftar di MLOD. Untuk mengubah dokumen yang sudah ada, gunakan Type of Req: Revise atau Obsolete.");
+                return;
+            }
+
+            $activeRequestQuery = ImsDocumentRequest::whereRaw('LOWER(TRIM(doc_number)) = ?', [$normalized])
+                ->where('status', '!=', 'Rejected');
+
+            if ($ignoreRequestId !== null) {
+                $activeRequestQuery->where('id', '!=', $ignoreRequestId);
+            }
+
+            if ($activeRequestQuery->exists()) {
+                $fail("Doc. Number '{$value}' sudah digunakan pada pengajuan RFD lain yang masih aktif atau sudah selesai.");
+            }
+        };
+    }
+
+    /**
      * Store a newly registered RFD submission.
      */
     public function store(Request $request)
@@ -248,7 +281,12 @@ class DocumentControlController extends Controller
             'revision_number' => ['nullable', 'required_if:type_of_req,Revise', 'integer', 'min:1', 'max:999'],
             'type_of_doc' => ['required', 'string', Rule::in(config('ims.document_types', []))],
             'master_document_id' => ['nullable', 'integer', 'exists:ims_master_documents,id'],
-            'doc_number' => ['required', 'string', 'max:100'],
+            'doc_number' => [
+                'required',
+                'string',
+                'max:100',
+                $this->newDocNumberUniqueRule((string) $request->input('type_of_req')),
+            ],
             'doc_title' => ['required', 'string', 'max:255'],
             'detail_before' => ['required', 'string'],
             'detail_after' => ['required', 'string'],
@@ -375,7 +413,12 @@ class DocumentControlController extends Controller
         }
 
         $validated = $request->validate([
-            'doc_number' => ['required', 'string', 'max:100'],
+            'doc_number' => [
+                'required',
+                'string',
+                'max:100',
+                $this->newDocNumberUniqueRule((string) $documentRequest->type_of_req, $documentRequest->id),
+            ],
             'doc_title' => ['required', 'string', 'max:255'],
             'revision_number' => [
                 'nullable',

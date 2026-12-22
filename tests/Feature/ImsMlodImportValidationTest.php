@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\IMS\ImsArchiveDocument;
 use App\Models\IMS\ImsExternalDocument;
 use App\Models\IMS\ImsMasterDocument;
 use App\Models\User;
@@ -220,5 +221,64 @@ class ImsMlodImportValidationTest extends TestCase
 
         $details = $invalidResponse->json('details');
         $this->assertStringContainsString("Baris 2: Year Of Issue 'abc' harus angka 1900-2100", $details[0]);
+    }
+
+    public function test_mlod_internal_allows_custom_type_of_doc_without_warning_and_archive_enforces_same_rules(): void
+    {
+        $dc = $this->makeDcCenterUser();
+        $customDoc = 'CUSTOM/DOC/' . uniqid();
+
+        $csv = implode("\n", [
+            'Doc. Number,Doc. Title,Type of Doc,Dept,Div,Versi,Issue Date,Revision Date,Usage Status,PIC',
+            "{$customDoc},Dokumen Type Bebas,Sertifikat Kalibrasi,Engineering,Manufacturing,0,2026-12-01,,Aktif,Budi",
+        ]);
+
+        $resp = $this->actingAs($dc)->postJson(route('ims.document-control.mlod.internal.import'), [
+            'import_file' => UploadedFile::fake()->createWithContent('mlod-custom-type.csv', $csv),
+        ]);
+
+        $resp->assertOk()->assertJson([
+            'success' => true,
+            'status' => null,
+            'warning' => null,
+            'details' => [],
+        ]);
+
+        ImsArchiveDocument::create([
+            'year' => 2025,
+            'doc_title' => 'Archive Duplicate Test',
+            'source' => 'IMS',
+            'status' => 'Tersimpan',
+            'created_by' => $dc->id,
+            'updated_by' => $dc->id,
+        ]);
+
+        $dupArchiveCsv = implode("\n", [
+            'Year,Doc. Title,Source,Status',
+            '2025,Archive Duplicate Test,IMS,Tersimpan',
+        ]);
+
+        $dupArchiveResp = $this->actingAs($dc)->postJson(route('ims.document-control.mlod.archive.import'), [
+            'import_file' => UploadedFile::fake()->createWithContent('mlod-arc-dup.csv', $dupArchiveCsv),
+        ]);
+
+        $dupArchiveResp->assertStatus(422)->assertJson(['success' => false]);
+        $this->assertStringContainsString('sudah terdaftar di Archive', implode("\n", $dupArchiveResp->json('errors.import_file')));
+
+        $invalidArchiveCsv = implode("\n", [
+            'Year,Doc. Title,Source,Status',
+            '1800,,IMS,Tersimpan',
+        ]);
+
+        $invalidArchiveResp = $this->actingAs($dc)->postJson(route('ims.document-control.mlod.archive.import'), [
+            'import_file' => UploadedFile::fake()->createWithContent('mlod-arc-err.csv', $invalidArchiveCsv),
+        ]);
+
+        $invalidArchiveResp->assertOk()->assertJson([
+            'success' => true,
+            'status' => 'error',
+        ]);
+        $this->assertStringContainsString("Year '1800' harus angka 1900-2100", $invalidArchiveResp->json('details.0'));
+        $this->assertStringContainsString('Doc. Title wajib diisi', $invalidArchiveResp->json('details.0'));
     }
 }

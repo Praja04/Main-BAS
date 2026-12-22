@@ -149,9 +149,6 @@ class MlodImportService
 
                 $typeRaw = $this->firstNonEmpty($row, ['typeofdoc', 'type', 'jenisdokumen']);
                 $typeOfDoc = $this->normalizeTypeOfDoc($typeRaw !== '' ? $typeRaw : 'SOP');
-                if ($typeRaw !== '' && !in_array($typeOfDoc, config('ims.document_types', []), true)) {
-                    $issues[] = "Baris {$rowNum} ({$docNumber}): Type of Doc '{$typeRaw}' tidak ada di daftar standar.";
-                }
 
                 $dept = $this->firstNonEmpty($row, ['dept', 'departemen']) ?: null;
                 $div = $this->firstNonEmpty($row, ['div', 'divisi']) ?: null;

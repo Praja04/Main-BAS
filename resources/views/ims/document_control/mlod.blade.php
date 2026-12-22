@@ -1399,12 +1399,15 @@
                 } else if (tab === 'external') {
                     $('#importModalTitle').text('Import Excel / CSV - MLOD External');
                     $form.attr('action', mlodRoutes.externalImport);
-                    $('#importColumnsHint').text('Year Of Issue, Doc. Title, Source, Status (Aktif / Tidak Aktif).');
+                    $('#importColumnsHint').text(
+                        'Year Of Issue, Doc. Title, Source, Status (Aktif / Tidak Aktif). Jika ada data duplikat (di file atau sudah terdaftar), import akan ditolak untuk diperbaiki.'
+                    );
                 } else {
                     $('#importModalTitle').text('Import Excel / CSV - Archive');
                     $form.attr('action', mlodRoutes.archiveImport);
                     $('#importColumnsHint').text(
-                        'Year, Doc. Title, Source, Status (Tersimpan / Sudah dimusnahkan / Tidak Aktif).');
+                        'Year, Doc. Title, Source, Status (Tersimpan / Sudah dimusnahkan / Tidak Aktif). Jika ada data duplikat (di file atau sudah terdaftar), import akan ditolak untuk diperbaiki.'
+                    );
                 }
                 openModal('importModal');
             }
