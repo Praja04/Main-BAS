@@ -1021,7 +1021,7 @@ class MlodController extends Controller
 
     public function syncInternalOrg(Request $request)
     {
-        $this->authorizeImsUser();
+        abort_unless(Auth::user()?->role === 'admin', 403, 'Aksi sinkronisasi Dept hanya dapat dilakukan oleh Admin.');
 
         $res = $this->importService->syncMasterDeptAndDiv();
         $message = $res['updated_rows'] > 0

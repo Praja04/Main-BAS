@@ -480,13 +480,37 @@ class ImsMlodImportValidationTest extends TestCase
             'status' => 'Aktif',
         ]);
 
-        // Non-DC Center user forbidden
+        $admin = User::create([
+            'username' => 'adm_sync_' . uniqid(),
+            'email' => 'adm_sync_' . uniqid() . '@example.com',
+            'password' => Hash::make('password123'),
+            'nama_lengkap' => 'Admin Sync',
+            'nik' => random_int(10000000, 99999999),
+            'role' => 'admin',
+            'departemen' => 'IMS',
+            'bagian' => 'Document Control',
+            'jabatan' => 'admin',
+            'is_active' => true,
+        ]);
+
+        // Non-admin (including DC Center & regular user) forbidden from sync-org
         $this->actingAs($regular)
             ->postJson(route('ims.document-control.mlod.internal.sync-org'))
             ->assertForbidden();
+        $this->actingAs($dc)
+            ->postJson(route('ims.document-control.mlod.internal.sync-org'))
+            ->assertForbidden();
 
-        // DC Center syncs existing records
-        $syncResp = $this->actingAs($dc)
+        // Only Admin sees Sync Dept button and can execute sync-org
+        $this->actingAs($dc)->get(route('ims.document-control.mlod.index'))
+            ->assertOk()
+            ->assertDontSee('syncMlodInternalOrg()');
+
+        $this->actingAs($admin)->get(route('ims.document-control.mlod.index'))
+            ->assertOk()
+            ->assertSee('syncMlodInternalOrg()');
+
+        $syncResp = $this->actingAs($admin)
             ->postJson(route('ims.document-control.mlod.internal.sync-org'));
 
         $syncResp->assertOk()->assertJson([
