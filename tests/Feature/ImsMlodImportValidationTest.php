@@ -386,4 +386,59 @@ class ImsMlodImportValidationTest extends TestCase
         $zipResp->assertOk()->assertJson(['success' => true]);
         $this->assertNotNull($docZip->fresh()->file_path);
     }
+
+    public function test_mlod_internal_upload_normalizes_spaces_dashes_and_forbidden_windows_chars(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $dc = $this->makeDcCenterUser();
+
+        $docSpace = ImsMasterDocument::create([
+            'doc_number' => 'SOP/ITE/001',
+            'doc_title' => 'Space Normalized',
+            'type_of_doc' => 'SOP',
+            'dept' => 'Engineering',
+            'div' => 'Manufacturing',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        $docSpacedDash = ImsMasterDocument::create([
+            'doc_number' => 'SOP/ITE/002',
+            'doc_title' => 'Space Dash Normalized',
+            'type_of_doc' => 'SOP',
+            'dept' => 'Engineering',
+            'div' => 'Manufacturing',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        $docColonPipe = ImsMasterDocument::create([
+            'doc_number' => 'FRM:ITE/03|A',
+            'doc_title' => 'Forbidden Chars Normalized',
+            'type_of_doc' => 'Form Manual',
+            'dept' => 'Engineering',
+            'div' => 'Manufacturing',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        $resp = $this->actingAs($dc)->postJson(route('ims.document-control.mlod.internal.bulk-upload'), [
+            'upload_files' => [
+                UploadedFile::fake()->create('SOP ITE 001.pdf', 20, 'application/pdf'),
+                UploadedFile::fake()->create('SOP - ITE - 002.pdf', 20, 'application/pdf'),
+                UploadedFile::fake()->create('FRM ITE 03 A.pdf', 20, 'application/pdf'),
+            ],
+        ]);
+
+        $resp->assertOk()->assertJson([
+            'success' => true,
+            'warning' => null,
+            'details' => [],
+        ]);
+
+        $this->assertNotNull($docSpace->fresh()->file_path);
+        $this->assertNotNull($docSpacedDash->fresh()->file_path);
+        $this->assertNotNull($docColonPipe->fresh()->file_path);
+    }
 }

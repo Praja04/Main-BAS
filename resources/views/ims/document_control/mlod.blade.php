@@ -1448,7 +1448,7 @@
                     $filesInput.attr('accept', '.pdf,.zip,application/pdf,application/zip,application/x-zip-compressed');
                     $form.attr('action', mlodRoutes.internalBulkUpload);
                     $('#bulkUploadHint').html(
-                        'Bisa pilih <strong>1 atau beberapa file PDF langsung</strong>, atau unggah <strong>.zip</strong> jika banyak (otomatis diekstrak). Nama file PDF dicocokkan dengan <strong>Doc. Number</strong> (tanda <code>/</code> boleh diganti <code>-</code> atau <code>_</code>, misalnya <code>BAS-MNL-01.pdf</code> &rarr; <code>BAS/MNL/01</code>).'
+                        'Bisa pilih <strong>1 atau beberapa file PDF langsung</strong>, atau unggah <strong>.zip</strong> jika banyak (otomatis diekstrak). Karakter terlarang di Windows (<code>\\ / : * ? &quot; &lt; &gt; |</code>) pada <strong>Doc. Number</strong> cukup diganti <strong>spasi</strong>, <code>-</code>, atau <code>_</code> (misalnya <code>BAS MNL 01.pdf</code>, <code>BAS - MNL - 01.pdf</code>, atau <code>BAS-MNL-01.pdf</code> otomatis cocok ke <code>BAS/MNL/01</code>).'
                     );
                     $defaultsBox.addClass('hidden');
                     $yearInput.prop('required', false).removeAttr('name');

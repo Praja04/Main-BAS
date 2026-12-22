@@ -559,7 +559,7 @@ class MlodController extends Controller
 
         $history->loadMissing(['documentRequest', 'masterDocument']);
         $fullPath = Storage::disk('public')->path($history->file_path);
-        $filename = $history->original_file_name ?: ($history->doc_number . '-rev' . $history->revision_number . '.pdf');
+        $filename = $history->original_file_name ?: $this->sanitizeFilename($history->doc_number . '-rev' . $history->revision_number . '.pdf');
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -578,7 +578,7 @@ class MlodController extends Controller
 
         $history->loadMissing(['documentRequest', 'masterDocument']);
         $fullPath = Storage::disk('public')->path($history->file_path);
-        $filename = $history->original_file_name ?: (str_replace(['/', '\\'], '-', $history->doc_number) . '-rev' . $history->revision_number . '.pdf');
+        $filename = $history->original_file_name ?: $this->sanitizeFilename($history->doc_number . '-rev' . $history->revision_number . '.pdf');
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -596,7 +596,7 @@ class MlodController extends Controller
         }
 
         $fullPath = Storage::disk('public')->path($document->file_path);
-        $filename = $document->original_file_name ?: ($document->doc_number . '.pdf');
+        $filename = $document->original_file_name ?: $this->sanitizeFilename($document->doc_number . '.pdf');
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -614,7 +614,7 @@ class MlodController extends Controller
         }
 
         $fullPath = Storage::disk('public')->path($document->file_path);
-        $filename = $document->original_file_name ?: (str_replace(['/', '\\'], '-', $document->doc_number) . '.pdf');
+        $filename = $document->original_file_name ?: $this->sanitizeFilename($document->doc_number . '.pdf');
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -623,6 +623,11 @@ class MlodController extends Controller
             Auth::user(),
             $document
         );
+    }
+
+    protected function sanitizeFilename(string $name): string
+    {
+        return (string) preg_replace('/[\\\\\/:*?"<>|]+/', '-', $name);
     }
 
     public function exportInternal(Request $request)
