@@ -1517,7 +1517,7 @@
                             url: mlodRoutes.internalSyncOrg,
                             method: 'POST',
                             headers: {
-                                'X-CSRF-TOKEN': csrfToken,
+                                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || '{{ csrf_token() }}',
                                 'Accept': 'application/json'
                             },
                             success: res => handleAjaxSuccess(res, 'internal', null),
