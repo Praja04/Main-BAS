@@ -93,6 +93,13 @@
                     <option value="Aktif">Aktif</option>
                     <option value="Tidak Aktif">Tidak Aktif</option>
                 </select>
+                <select id="internalDeptFilter"
+                    class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <option value="">Semua Dept</option>
+                    @foreach ($internalDepts as $deptOpt)
+                        <option value="{{ $deptOpt }}" @selected(($deptFilter ?? '') === $deptOpt)>{{ $deptOpt }}</option>
+                    @endforeach
+                </select>
                 <button type="button" onclick="reloadMlodTable('internal', false)"
                     class="rounded-xl border border-gray-200 px-3.5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 cursor-pointer">
                     Refresh
@@ -1073,9 +1080,14 @@
                 `<tr><td colspan="${colspan}" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data...</td></tr>`
             );
 
-            $.get(`${mlodRoutes.dataBase}/${tab}`, {
+            const queryParams = {
                 status: $(`#${tab}StatusFilter`).val()
-            }).done(function(res) {
+            };
+            if (tab === 'internal') {
+                queryParams.dept = $('#internalDeptFilter').val();
+            }
+
+            $.get(`${mlodRoutes.dataBase}/${tab}`, queryParams).done(function(res) {
                 updateCounts(res.counts);
                 const rows = res.data || [];
                 mlodState[tab].rows = rows;
@@ -1122,6 +1134,10 @@
             const kw = ($(`#${tab}Search`).val() || '').trim();
             if (st) params.set('status', st);
             if (kw) params.set('search', kw);
+            if (tab === 'internal') {
+                const dp = ($('#internalDeptFilter').val() || '').trim();
+                if (dp) params.set('dept', dp);
+            }
             const qs = params.toString();
 
             if (tab === 'internal') {
@@ -1536,6 +1552,10 @@
             });
 
             $('#internalStatusFilter').on('change', function() {
+                syncExportUrl('internal');
+                reloadMlodTable('internal', true);
+            });
+            $('#internalDeptFilter').on('change', function() {
                 syncExportUrl('internal');
                 reloadMlodTable('internal', true);
             });

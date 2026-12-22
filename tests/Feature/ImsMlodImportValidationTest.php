@@ -291,4 +291,47 @@ class ImsMlodImportValidationTest extends TestCase
         $response->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $response->headers->get('Content-Type'));
     }
+
+    public function test_mlod_internal_filters_by_dept_on_data_and_export(): void
+    {
+        $dc = $this->makeDcCenterUser();
+        $deptA = 'DEPT_FLT_A_' . uniqid();
+        $deptB = 'DEPT_FLT_B_' . uniqid();
+
+        ImsMasterDocument::create([
+            'doc_number' => 'SOP/FLT/A-' . uniqid(),
+            'doc_title' => 'Dokumen Dept A',
+            'type_of_doc' => 'SOP',
+            'dept' => $deptA,
+            'div' => 'Manufacturing',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        ImsMasterDocument::create([
+            'doc_number' => 'SOP/FLT/B-' . uniqid(),
+            'doc_title' => 'Dokumen Dept B',
+            'type_of_doc' => 'SOP',
+            'dept' => $deptB,
+            'div' => 'Manufacturing',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        $dataResp = $this->actingAs($dc)->getJson(route('ims.document-control.mlod.data', [
+            'tab' => 'internal',
+            'dept' => $deptA,
+        ]));
+
+        $dataResp->assertOk();
+        $rows = $dataResp->json('data');
+        $this->assertCount(1, $rows);
+        $this->assertSame($deptA, $rows[0]['dept']);
+
+        $exportResp = $this->actingAs($dc)->get(route('ims.document-control.mlod.internal.export', [
+            'dept' => $deptA,
+        ]));
+        $exportResp->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $exportResp->headers->get('Content-Type'));
+    }
 }

@@ -54,6 +54,7 @@ class MlodController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         $statusFilter = trim((string) $request->query('status', ''));
+        $deptFilter = trim((string) $request->query('dept', ''));
 
         $internalQuery = ImsMasterDocument::query()->orderBy('doc_number');
         if ($tab === 'internal') {
@@ -67,7 +68,11 @@ class MlodController extends Controller
                 });
             }
             if ($statusFilter !== '') {
-                $internalQuery->where('status', $statusFilter);
+                $queryStatus = $statusFilter;
+                $internalQuery->where('status', $queryStatus);
+            }
+            if ($deptFilter !== '') {
+                $internalQuery->whereRaw('LOWER(TRIM(dept)) = ?', [strtolower($deptFilter)]);
             }
         }
 
@@ -99,10 +104,34 @@ class MlodController extends Controller
             }
         }
 
+        $departments = $this->orgService->getDepartmentNames();
+        $existingInternalDepts = ImsMasterDocument::query()
+            ->whereNotNull('dept')
+            ->where('dept', '!=', '')
+            ->distinct()
+            ->pluck('dept')
+            ->all();
+
+        $internalDeptsMap = [];
+        foreach (array_merge($departments, $existingInternalDepts) as $deptName) {
+            $cleanDept = trim((string) $deptName);
+            if ($cleanDept === '') {
+                continue;
+            }
+            $key = strtolower($cleanDept);
+            if (!isset($internalDeptsMap[$key])) {
+                $internalDeptsMap[$key] = $cleanDept;
+            }
+        }
+        $internalDepts = array_values($internalDeptsMap);
+        natcasesort($internalDepts);
+        $internalDepts = array_values($internalDepts);
+
         return view('ims.document_control.mlod', [
             'tab' => $tab,
             'search' => $search,
             'statusFilter' => $statusFilter,
+            'deptFilter' => $deptFilter,
             'canManageMlod' => $canManageMlod,
             'internalDocs' => $internalQuery->paginate(15, ['*'], 'internal_page')->withQueryString(),
             'externalDocs' => $externalQuery->paginate(15, ['*'], 'external_page')->withQueryString(),
@@ -116,7 +145,8 @@ class MlodController extends Controller
             'archiveOptions' => $canManageMlod
                 ? ImsArchiveDocument::orderByDesc('year')->get(['id', 'year', 'doc_title'])
                 : collect(),
-            'departments' => $this->orgService->getDepartmentNames(),
+            'departments' => $departments,
+            'internalDepts' => $internalDepts,
             'divisions' => $this->orgService->getDivisionNames(),
             'documentTypes' => config('ims.document_types', []),
         ]);
@@ -220,6 +250,10 @@ class MlodController extends Controller
             $query = ImsMasterDocument::query()->orderBy('doc_number');
             if ($statusFilter !== '') {
                 $query->where('status', $statusFilter);
+            }
+            $deptFilter = trim((string) $request->query('dept', ''));
+            if ($deptFilter !== '') {
+                $query->whereRaw('LOWER(TRIM(dept)) = ?', [strtolower($deptFilter)]);
             }
 
             $docs = $query->get();
@@ -610,6 +644,10 @@ class MlodController extends Controller
         if ($status !== '') {
             $query->where('status', $status);
         }
+        $dept = trim((string) $request->query('dept', ''));
+        if ($dept !== '') {
+            $query->whereRaw('LOWER(TRIM(dept)) = ?', [strtolower($dept)]);
+        }
 
         $rows = $query->get([
             'doc_number',
@@ -625,7 +663,7 @@ class MlodController extends Controller
         ]);
         $filename = 'mlod-internal-' . now()->format('Ymd') . '.pdf';
 
-        return Pdf::loadView('ims.pdf.mlod-internal', compact('rows', 'status'))
+        return Pdf::loadView('ims.pdf.mlod-internal', compact('rows', 'status', 'dept'))
             ->setPaper('a4', 'landscape')
             ->download($filename);
     }

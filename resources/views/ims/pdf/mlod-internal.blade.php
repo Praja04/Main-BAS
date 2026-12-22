@@ -97,6 +97,9 @@
                 @if (!empty($status))
                     <div><strong>Filter Status:</strong> {{ $status }}</div>
                 @endif
+                @if (!empty($dept))
+                    <div><strong>Filter Dept:</strong> {{ $dept }}</div>
+                @endif
             </td>
         </tr>
     </table>
