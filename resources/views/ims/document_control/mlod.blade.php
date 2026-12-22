@@ -850,16 +850,24 @@
         }
 
         function showAjaxError(xhr) {
-            let htmlMsg = xhr.responseJSON?.message || 'Terjadi kesalahan saat memproses permintaan.';
+            const summaryMsg = xhr.responseJSON?.message || 'Terjadi kesalahan saat memproses permintaan.';
             const errors = xhr.responseJSON?.errors;
+            let htmlMsg = `<p class="text-sm text-gray-700">${escHtml(summaryMsg)}</p>`;
+
             if (errors) {
-                htmlMsg = '<ul class="text-left text-sm list-disc pl-5 space-y-1">' +
-                    Object.values(errors).flat().map(msg => `<li>${escHtml(msg)}</li>`).join('') +
-                    '</ul>';
+                const flatErrors = Object.values(errors).flat();
+                if (flatErrors.length > 0) {
+                    htmlMsg += '<div class="mt-3 max-h-56 overflow-y-auto rounded-lg border border-red-200 bg-red-50/70 p-3 text-left text-xs text-red-700">' +
+                        '<ul class="list-disc space-y-1 pl-4">' +
+                        flatErrors.map(msg => `<li>${escHtml(msg)}</li>`).join('') +
+                        '</ul></div>';
+                }
             }
+
             Swal.fire({
                 icon: 'error',
                 title: 'Gagal',
+                width: errors ? 600 : undefined,
                 html: htmlMsg
             });
         }
@@ -869,11 +877,23 @@
             if (res.counts) updateCounts(res.counts);
             reloadMlodTable(tab);
 
-            if (res.warning) {
+            const details = Array.isArray(res.details) ? res.details : [];
+            if (res.warning || details.length > 0) {
+                const isError = res.status === 'error';
+                const detailsHtml = details.length > 0
+                    ? `<div class="mt-3 max-h-56 overflow-y-auto rounded-lg border ${isError ? 'border-red-200 bg-red-50/70 text-red-700' : 'border-amber-200 bg-amber-50/70 text-amber-800'} p-3 text-left text-xs">` +
+                        '<ul class="list-disc space-y-1 pl-4">' +
+                        details.map(item => `<li>${escHtml(item)}</li>`).join('') +
+                        '</ul></div>'
+                    : '';
+
                 Swal.fire({
-                    icon: 'warning',
-                    title: 'Selesai dengan Catatan',
-                    html: `<p class="mb-2">${escHtml(res.message)}</p><p class="text-xs text-amber-700">${escHtml(res.warning)}</p>`
+                    icon: isError ? 'error' : 'warning',
+                    title: isError ? 'Gagal / Tidak Ada Data Valid' : 'Selesai dengan Catatan',
+                    width: 600,
+                    html: `<p class="mb-2 text-sm text-gray-700">${escHtml(res.message || '')}</p>` +
+                        (res.warning ? `<p class="text-xs font-semibold ${isError ? 'text-red-600' : 'text-amber-700'}">${escHtml(res.warning)}</p>` : '') +
+                        detailsHtml
                 });
             } else {
                 Swal.fire({
@@ -1374,7 +1394,7 @@
                     $('#importModalTitle').text('Import Excel / CSV - MLOD Internal');
                     $form.attr('action', mlodRoutes.internalImport);
                     $('#importColumnsHint').text(
-                        'Doc. Number, Doc. Title, Type of Doc, Dept, Div, Versi, Issue Date, Revision Date, Usage Status, PIC. Data dengan Doc. Number sama akan otomatis diperbarui.'
+                        'Doc. Number, Doc. Title, Type of Doc, Dept, Div, Versi, Issue Date, Revision Date, Usage Status, PIC. Jika ada Doc. Number duplikat (di file atau sudah terdaftar), import akan ditolak untuk diperbaiki.'
                     );
                 } else if (tab === 'external') {
                     $('#importModalTitle').text('Import Excel / CSV - MLOD External');

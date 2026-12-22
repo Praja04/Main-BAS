@@ -61,6 +61,7 @@ class MlodImportService
             }
 
             if ($hasValue) {
+                $assoc['_row_number'] = $i + 1;
                 $rows[] = $assoc;
             }
         }
@@ -69,9 +70,10 @@ class MlodImportService
     }
 
     /**
-     * Import or update MLOD Internal records from CSV/XLSX.
+     * Import MLOD Internal records from CSV/XLSX.
+     * Rejects the entire import if duplicate Doc. Numbers exist in the file or database.
      *
-     * @return array{created: int, updated: int, skipped: int}
+     * @return array{created: int, updated: int, skipped: int, issues: array<int, string>, duplicates: array<int, string>}
      */
     public function importInternal(UploadedFile $file, ?User $actor = null): array
     {
@@ -79,34 +81,106 @@ class MlodImportService
         $created = 0;
         $updated = 0;
         $skipped = 0;
+        $issues = [];
+        $duplicates = [];
 
-        DB::transaction(function () use ($rows, $actor, &$created, &$updated, &$skipped) {
-            foreach ($rows as $row) {
+        if ($rows === []) {
+            $issues[] = 'File Excel/CSV kosong atau tidak memiliki baris data setelah header.';
+            return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
+        }
+
+        $seenDocNumbers = [];
+        $candidateKeys = [];
+
+        foreach ($rows as $idx => $row) {
+            $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
+            $docNumber = $this->firstNonEmpty($row, ['docnumber', 'nodokumen', 'nomor']);
+            $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
+
+            if ($docNumber === '' || $docTitle === '') {
+                continue;
+            }
+
+            $docKey = strtolower($docNumber);
+            if (isset($seenDocNumbers[$docKey])) {
+                $duplicates[] = "Baris {$rowNum} ({$docNumber}): duplikat Doc. Number di dalam file (sama dengan baris {$seenDocNumbers[$docKey]}).";
+            } else {
+                $seenDocNumbers[$docKey] = $rowNum;
+                $candidateKeys[] = $docKey;
+            }
+        }
+
+        if ($candidateKeys !== []) {
+            $existingDocs = ImsMasterDocument::query()
+                ->whereIn(DB::raw('LOWER(TRIM(doc_number))'), array_values(array_unique($candidateKeys)))
+                ->pluck('doc_number')
+                ->mapWithKeys(fn ($num) => [strtolower(trim((string) $num)) => (string) $num])
+                ->all();
+
+            foreach ($seenDocNumbers as $docKey => $rowNum) {
+                if (isset($existingDocs[$docKey])) {
+                    $duplicates[] = "Baris {$rowNum} ({$existingDocs[$docKey]}): Doc. Number sudah terdaftar di MLOD Internal.";
+                }
+            }
+        }
+
+        if ($duplicates !== []) {
+            return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
+        }
+
+        DB::transaction(function () use ($rows, $actor, &$created, &$skipped, &$issues) {
+            foreach ($rows as $idx => $row) {
+                $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
                 $docNumber = $this->firstNonEmpty($row, ['docnumber', 'nodokumen', 'nomor']);
                 $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
 
                 if ($docNumber === '' || $docTitle === '') {
+                    $missing = [];
+                    if ($docNumber === '') {
+                        $missing[] = 'Doc. Number';
+                    }
+                    if ($docTitle === '') {
+                        $missing[] = 'Doc. Title';
+                    }
+                    $issues[] = "Baris {$rowNum}: " . implode(' & ', $missing) . ' wajib diisi (dilewati).';
                     $skipped++;
                     continue;
                 }
 
-                $typeRaw = $this->firstNonEmpty($row, ['typeofdoc', 'type', 'jenisdokumen']) ?: 'SOP';
-                $typeOfDoc = $this->normalizeTypeOfDoc($typeRaw);
+                $typeRaw = $this->firstNonEmpty($row, ['typeofdoc', 'type', 'jenisdokumen']);
+                $typeOfDoc = $this->normalizeTypeOfDoc($typeRaw !== '' ? $typeRaw : 'SOP');
+                if ($typeRaw !== '' && !in_array($typeOfDoc, config('ims.document_types', []), true)) {
+                    $issues[] = "Baris {$rowNum} ({$docNumber}): Type of Doc '{$typeRaw}' tidak ada di daftar standar.";
+                }
+
                 $dept = $this->firstNonEmpty($row, ['dept', 'departemen']) ?: null;
                 $div = $this->firstNonEmpty($row, ['div', 'divisi']) ?: null;
-                $versiRaw = $this->firstNonEmpty($row, ['versi', 'revision', 'revisionnumber', 'rev']);
-                $revisionNumber = is_numeric($versiRaw) ? max(0, (int) $versiRaw) : 0;
 
-                $issueDate = $this->parseDate($this->firstNonEmpty($row, ['issuedate', 'tglterbit']));
-                $revisionDate = $this->parseDate($this->firstNonEmpty($row, ['revisiondate', 'tglrevisi']));
+                $versiRaw = $this->firstNonEmpty($row, ['versi', 'revision', 'revisionnumber', 'rev']);
+                if ($versiRaw !== '' && (!is_numeric($versiRaw) || (int) $versiRaw < 0)) {
+                    $issues[] = "Baris {$rowNum} ({$docNumber}): Versi '{$versiRaw}' tidak valid, diset ke 0.";
+                    $revisionNumber = 0;
+                } else {
+                    $revisionNumber = is_numeric($versiRaw) ? max(0, (int) $versiRaw) : 0;
+                }
+
+                $issueDateRaw = $this->firstNonEmpty($row, ['issuedate', 'tglterbit']);
+                $issueDate = $this->parseDate($issueDateRaw);
+                if ($issueDateRaw !== '' && $issueDateRaw !== '-' && $issueDate === null) {
+                    $issues[] = "Baris {$rowNum} ({$docNumber}): format Issue Date '{$issueDateRaw}' tidak dikenali (dikosongkan).";
+                }
+
+                $revisionDateRaw = $this->firstNonEmpty($row, ['revisiondate', 'tglrevisi']);
+                $revisionDate = $this->parseDate($revisionDateRaw);
+                if ($revisionDateRaw !== '' && $revisionDateRaw !== '-' && $revisionDate === null) {
+                    $issues[] = "Baris {$rowNum} ({$docNumber}): format Revision Date '{$revisionDateRaw}' tidak dikenali (dikosongkan).";
+                }
+
                 $statusRaw = $this->firstNonEmpty($row, ['usagestatus', 'status', 'statusdoc']);
                 $status = $this->normalizeAktifStatus($statusRaw);
                 $pic = $this->firstNonEmpty($row, ['pic', 'name', 'nama']) ?: null;
 
-                $existing = ImsMasterDocument::where('doc_number', $docNumber)->first();
-                $previousSnapshot = $existing ? $this->historyService->snapshot($existing) : null;
-
-                $payload = [
+                $createdDoc = ImsMasterDocument::create([
                     'doc_number' => $docNumber,
                     'doc_title' => $docTitle,
                     'type_of_doc' => $typeOfDoc,
@@ -118,41 +192,28 @@ class MlodImportService
                     'effective_date' => $revisionDate ?? $issueDate ?? now()->toDateString(),
                     'status' => $status,
                     'pic' => $pic,
-                ];
+                ]);
 
-                if ($existing) {
-                    $existing->update($payload);
-                    $this->historyService->recordManualChange(
-                        $existing->fresh(),
-                        'Imported',
-                        'MLOD Import',
-                        $actor,
-                        $previousSnapshot,
-                        'Diperbarui melalui Import Excel/CSV.'
-                    );
-                    $updated++;
-                } else {
-                    $createdDoc = ImsMasterDocument::create($payload);
-                    $this->historyService->recordManualChange(
-                        $createdDoc,
-                        'Imported',
-                        'MLOD Import',
-                        $actor,
-                        null,
-                        'Ditambahkan melalui Import Excel/CSV.'
-                    );
-                    $created++;
-                }
+                $this->historyService->recordManualChange(
+                    $createdDoc,
+                    'Imported',
+                    'MLOD Import',
+                    $actor,
+                    null,
+                    'Ditambahkan melalui Import Excel/CSV.'
+                );
+                $created++;
             }
         });
 
-        return compact('created', 'updated', 'skipped');
+        return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
     }
 
     /**
-     * Import or update MLOD External records from CSV/XLSX.
+     * Import MLOD External records from CSV/XLSX.
+     * Rejects the entire import if duplicate records exist in the file or database.
      *
-     * @return array{created: int, updated: int, skipped: int}
+     * @return array{created: int, updated: int, skipped: int, issues: array<int, string>, duplicates: array<int, string>}
      */
     public function importExternal(UploadedFile $file, int $userId): array
     {
@@ -160,58 +221,96 @@ class MlodImportService
         $created = 0;
         $updated = 0;
         $skipped = 0;
+        $issues = [];
+        $duplicates = [];
 
-        DB::transaction(function () use ($rows, $userId, &$created, &$updated, &$skipped) {
-            foreach ($rows as $row) {
+        if ($rows === []) {
+            $issues[] = 'File Excel/CSV kosong atau tidak memiliki baris data setelah header.';
+            return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
+        }
+
+        $seenKeys = [];
+        $existingKeys = ImsExternalDocument::query()
+            ->get(['year_of_issue', 'source', 'doc_title'])
+            ->mapWithKeys(fn ($d) => [
+                (int) $d->year_of_issue . '|' . strtolower(trim((string) $d->source)) . '|' . strtolower(trim((string) $d->doc_title)) => true,
+            ])
+            ->all();
+
+        foreach ($rows as $idx => $row) {
+            $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
+            $yearRaw = $this->firstNonEmpty($row, ['yearofissue', 'year', 'tahun']);
+            $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
+            $source = $this->firstNonEmpty($row, ['source', 'sumber']);
+
+            if (!is_numeric($yearRaw) || (int) $yearRaw < 1900 || (int) $yearRaw > 2100 || $docTitle === '' || $source === '') {
+                continue;
+            }
+
+            $key = (int) $yearRaw . '|' . strtolower($source) . '|' . strtolower($docTitle);
+            if (isset($seenKeys[$key])) {
+                $duplicates[] = "Baris {$rowNum} ({$docTitle}): duplikat data di dalam file (sama dengan baris {$seenKeys[$key]}).";
+            } else {
+                $seenKeys[$key] = $rowNum;
+                if (isset($existingKeys[$key])) {
+                    $duplicates[] = "Baris {$rowNum} ({$docTitle}): data sudah terdaftar di MLOD External.";
+                }
+            }
+        }
+
+        if ($duplicates !== []) {
+            return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
+        }
+
+        DB::transaction(function () use ($rows, $userId, &$created, &$skipped, &$issues) {
+            foreach ($rows as $idx => $row) {
+                $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
                 $yearRaw = $this->firstNonEmpty($row, ['yearofissue', 'year', 'tahun']);
                 $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
                 $source = $this->firstNonEmpty($row, ['source', 'sumber']);
 
-                if (!is_numeric($yearRaw) || $docTitle === '' || $source === '') {
+                $rowErrors = [];
+                if (!is_numeric($yearRaw) || (int) $yearRaw < 1900 || (int) $yearRaw > 2100) {
+                    $rowErrors[] = $yearRaw === ''
+                        ? 'Year Of Issue wajib diisi'
+                        : "Year Of Issue '{$yearRaw}' harus angka 1900-2100";
+                }
+                if ($docTitle === '') {
+                    $rowErrors[] = 'Doc. Title wajib diisi';
+                }
+                if ($source === '') {
+                    $rowErrors[] = 'Source wajib diisi';
+                }
+
+                if ($rowErrors !== []) {
+                    $issues[] = "Baris {$rowNum}: " . implode(', ', $rowErrors) . ' (dilewati).';
                     $skipped++;
                     continue;
                 }
 
                 $year = (int) $yearRaw;
-                if ($year < 1900 || $year > 2100) {
-                    $skipped++;
-                    continue;
-                }
-
                 $status = $this->normalizeAktifStatus($this->firstNonEmpty($row, ['status']));
 
-                $existing = ImsExternalDocument::where('year_of_issue', $year)
-                    ->where('source', $source)
-                    ->where('doc_title', $docTitle)
-                    ->first();
-
-                if ($existing) {
-                    $existing->update([
-                        'status' => $status,
-                        'updated_by' => $userId,
-                    ]);
-                    $updated++;
-                } else {
-                    ImsExternalDocument::create([
-                        'year_of_issue' => $year,
-                        'doc_title' => $docTitle,
-                        'source' => $source,
-                        'status' => $status,
-                        'created_by' => $userId,
-                        'updated_by' => $userId,
-                    ]);
-                    $created++;
-                }
+                ImsExternalDocument::create([
+                    'year_of_issue' => $year,
+                    'doc_title' => $docTitle,
+                    'source' => $source,
+                    'status' => $status,
+                    'created_by' => $userId,
+                    'updated_by' => $userId,
+                ]);
+                $created++;
             }
         });
 
-        return compact('created', 'updated', 'skipped');
+        return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
     }
 
     /**
-     * Import or update Archive records from CSV/XLSX.
+     * Import Archive records from CSV/XLSX.
+     * Rejects the entire import if duplicate records exist in the file or database.
      *
-     * @return array{created: int, updated: int, skipped: int}
+     * @return array{created: int, updated: int, skipped: int, issues: array<int, string>, duplicates: array<int, string>}
      */
     public function importArchive(UploadedFile $file, int $userId): array
     {
@@ -219,52 +318,89 @@ class MlodImportService
         $created = 0;
         $updated = 0;
         $skipped = 0;
+        $issues = [];
+        $duplicates = [];
 
-        DB::transaction(function () use ($rows, $userId, &$created, &$updated, &$skipped) {
-            foreach ($rows as $row) {
+        if ($rows === []) {
+            $issues[] = 'File Excel/CSV kosong atau tidak memiliki baris data setelah header.';
+            return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
+        }
+
+        $seenKeys = [];
+        $existingKeys = ImsArchiveDocument::query()
+            ->get(['year', 'source', 'doc_title'])
+            ->mapWithKeys(fn ($d) => [
+                (int) $d->year . '|' . strtolower(trim((string) $d->source)) . '|' . strtolower(trim((string) $d->doc_title)) => true,
+            ])
+            ->all();
+
+        foreach ($rows as $idx => $row) {
+            $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
+            $yearRaw = $this->firstNonEmpty($row, ['year', 'yearofissue', 'tahun']);
+            $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
+            $source = $this->firstNonEmpty($row, ['source', 'sumber', 'dept']);
+
+            if (!is_numeric($yearRaw) || (int) $yearRaw < 1900 || (int) $yearRaw > 2100 || $docTitle === '' || $source === '') {
+                continue;
+            }
+
+            $key = (int) $yearRaw . '|' . strtolower($source) . '|' . strtolower($docTitle);
+            if (isset($seenKeys[$key])) {
+                $duplicates[] = "Baris {$rowNum} ({$docTitle}): duplikat data di dalam file (sama dengan baris {$seenKeys[$key]}).";
+            } else {
+                $seenKeys[$key] = $rowNum;
+                if (isset($existingKeys[$key])) {
+                    $duplicates[] = "Baris {$rowNum} ({$docTitle}): data sudah terdaftar di Archive.";
+                }
+            }
+        }
+
+        if ($duplicates !== []) {
+            return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
+        }
+
+        DB::transaction(function () use ($rows, $userId, &$created, &$skipped, &$issues) {
+            foreach ($rows as $idx => $row) {
+                $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
                 $yearRaw = $this->firstNonEmpty($row, ['year', 'yearofissue', 'tahun']);
                 $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
                 $source = $this->firstNonEmpty($row, ['source', 'sumber', 'dept']);
 
-                if (!is_numeric($yearRaw) || $docTitle === '' || $source === '') {
+                $rowErrors = [];
+                if (!is_numeric($yearRaw) || (int) $yearRaw < 1900 || (int) $yearRaw > 2100) {
+                    $rowErrors[] = $yearRaw === ''
+                        ? 'Year wajib diisi'
+                        : "Year '{$yearRaw}' harus angka 1900-2100";
+                }
+                if ($docTitle === '') {
+                    $rowErrors[] = 'Doc. Title wajib diisi';
+                }
+                if ($source === '') {
+                    $rowErrors[] = 'Source wajib diisi';
+                }
+
+                if ($rowErrors !== []) {
+                    $issues[] = "Baris {$rowNum}: " . implode(', ', $rowErrors) . ' (dilewati).';
                     $skipped++;
                     continue;
                 }
 
                 $year = (int) $yearRaw;
-                if ($year < 1900 || $year > 2100) {
-                    $skipped++;
-                    continue;
-                }
-
                 $status = $this->normalizeArchiveStatus($this->firstNonEmpty($row, ['status']));
 
-                $existing = ImsArchiveDocument::where('year', $year)
-                    ->where('source', $source)
-                    ->where('doc_title', $docTitle)
-                    ->first();
-
-                if ($existing) {
-                    $existing->update([
-                        'status' => $status,
-                        'updated_by' => $userId,
-                    ]);
-                    $updated++;
-                } else {
-                    ImsArchiveDocument::create([
-                        'year' => $year,
-                        'doc_title' => $docTitle,
-                        'source' => $source,
-                        'status' => $status,
-                        'created_by' => $userId,
-                        'updated_by' => $userId,
-                    ]);
-                    $created++;
-                }
+                ImsArchiveDocument::create([
+                    'year' => $year,
+                    'doc_title' => $docTitle,
+                    'source' => $source,
+                    'status' => $status,
+                    'created_by' => $userId,
+                    'updated_by' => $userId,
+                ]);
+                $created++;
             }
         });
 
-        return compact('created', 'updated', 'skipped');
+        return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
     }
 
     /**

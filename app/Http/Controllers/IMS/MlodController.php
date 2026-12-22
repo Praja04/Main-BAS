@@ -131,13 +131,21 @@ class MlodController extends Controller
         ];
     }
 
-    protected function respondResult(Request $request, string $tab, string $message, ?string $warning = null)
-    {
+    protected function respondResult(
+        Request $request,
+        string $tab,
+        string $message,
+        ?string $warning = null,
+        array $details = [],
+        ?string $status = null
+    ) {
         if ($request->expectsJson()) {
             return response()->json([
                 'success' => true,
+                'status' => $status,
                 'message' => $message,
                 'warning' => $warning,
+                'details' => $details,
                 'counts' => $this->getCounts(),
             ]);
         }
@@ -151,6 +159,49 @@ class MlodController extends Controller
         }
 
         return $redirect;
+    }
+
+    /**
+     * Format import result into structured warning/error payload when issues exist.
+     *
+     * @param  array{created: int, updated: int, skipped: int, issues?: array<int, string>}  $res
+     * @return array{warning: ?string, details: array<int, string>, status: ?string}
+     */
+    protected function buildImportFeedback(array $res): array
+    {
+        $issues = $res['issues'] ?? [];
+        if ($issues === []) {
+            return ['warning' => null, 'details' => [], 'status' => null];
+        }
+
+        $nothingImported = ($res['created'] === 0 && $res['updated'] === 0);
+        $status = $nothingImported ? 'error' : 'warning';
+        $warning = $nothingImported
+            ? 'Tidak ada data yang berhasil diimpor. Periksa ketidaksesuaian berikut:'
+            : count($issues) . ' catatan / ketidaksesuaian ditemukan saat import:';
+
+        return [
+            'warning' => $warning,
+            'details' => $issues,
+            'status' => $status,
+        ];
+    }
+
+    protected function rejectDuplicateImport(Request $request, array $duplicates)
+    {
+        $message = 'Import dibatalkan karena ditemukan data duplikat. Silakan perbaiki file Excel/CSV Anda terlebih dahulu lalu upload ulang.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+                'errors' => [
+                    'import_file' => $duplicates,
+                ],
+            ], 422);
+        }
+
+        return back()->withErrors(['import_file' => $duplicates])->with('error', $message);
     }
 
     /**
@@ -890,11 +941,18 @@ class MlodController extends Controller
         ]);
 
         $res = $this->importService->importInternal($request->file('import_file'), Auth::user());
+        if (!empty($res['duplicates'])) {
+            return $this->rejectDuplicateImport($request, $res['duplicates']);
+        }
+        $feedback = $this->buildImportFeedback($res);
 
         return $this->respondResult(
             $request,
             'internal',
-            "Import MLOD Internal selesai: {$res['created']} baru, {$res['updated']} diperbarui, {$res['skipped']} dilewati."
+            "Import MLOD Internal selesai: {$res['created']} baru, {$res['updated']} diperbarui, {$res['skipped']} dilewati.",
+            $feedback['warning'],
+            $feedback['details'],
+            $feedback['status']
         );
     }
 
@@ -921,20 +979,23 @@ class MlodController extends Controller
             $this->importService->cleanupTempDir($extracted['temp_dir']);
         }
 
-        $warnings = [];
+        $details = [];
         if (!empty($res['unmatched'])) {
-            $warnings[] = 'File berikut tidak cocok dengan Doc. Number mana pun di MLOD Internal: ' . implode(', ', $res['unmatched']);
+            $details[] = 'File tidak cocok dengan Doc. Number di MLOD Internal: ' . implode(', ', $res['unmatched']);
         }
         if (!empty($extracted['invalid_files'])) {
-            $warnings[] = 'File non-PDF diabaikan: ' . implode(', ', $extracted['invalid_files']);
+            $details[] = 'File non-PDF diabaikan: ' . implode(', ', $extracted['invalid_files']);
         }
-        $warning = !empty($warnings) ? implode(' | ', $warnings) : null;
+        $status = $details !== [] ? ($res['matched'] === 0 ? 'error' : 'warning') : null;
+        $warning = $details !== [] ? 'Sebagian file ZIP tidak dapat diproses:' : null;
 
         return $this->respondResult(
             $request,
             'internal',
             "{$res['matched']} file PDF dari ZIP berhasil dicocokkan & diunggah ke MLOD Internal.",
-            $warning
+            $warning,
+            $details,
+            $status
         );
     }
 
@@ -947,11 +1008,18 @@ class MlodController extends Controller
         ]);
 
         $res = $this->importService->importExternal($request->file('import_file'), (int) Auth::id());
+        if (!empty($res['duplicates'])) {
+            return $this->rejectDuplicateImport($request, $res['duplicates']);
+        }
+        $feedback = $this->buildImportFeedback($res);
 
         return $this->respondResult(
             $request,
             'external',
-            "Import MLOD External selesai: {$res['created']} baru, {$res['updated']} diperbarui, {$res['skipped']} dilewati."
+            "Import MLOD External selesai: {$res['created']} baru, {$res['updated']} diperbarui, {$res['skipped']} dilewati.",
+            $feedback['warning'],
+            $feedback['details'],
+            $feedback['status']
         );
     }
 
@@ -991,20 +1059,23 @@ class MlodController extends Controller
             $this->importService->cleanupTempDir($extracted['temp_dir']);
         }
 
-        $warnings = [];
+        $details = [];
         if (!empty($res['skipped'])) {
-            $warnings[] = 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped']);
+            $details[] = 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped']);
         }
         if (!empty($extracted['invalid_files'])) {
-            $warnings[] = 'File format tidak didukung diabaikan: ' . implode(', ', $extracted['invalid_files']);
+            $details[] = 'File format tidak didukung diabaikan: ' . implode(', ', $extracted['invalid_files']);
         }
-        $warning = !empty($warnings) ? implode(' | ', $warnings) : null;
+        $status = $details !== [] ? (($res['matched'] === 0 && $res['created'] === 0) ? 'error' : 'warning') : null;
+        $warning = $details !== [] ? 'Sebagian file ZIP tidak dapat diproses:' : null;
 
         return $this->respondResult(
             $request,
             'external',
             "Upload ZIP MLOD External selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
-            $warning
+            $warning,
+            $details,
+            $status
         );
     }
 
@@ -1017,11 +1088,18 @@ class MlodController extends Controller
         ]);
 
         $res = $this->importService->importArchive($request->file('import_file'), (int) Auth::id());
+        if (!empty($res['duplicates'])) {
+            return $this->rejectDuplicateImport($request, $res['duplicates']);
+        }
+        $feedback = $this->buildImportFeedback($res);
 
         return $this->respondResult(
             $request,
             'archive',
-            "Import Archive selesai: {$res['created']} baru, {$res['updated']} diperbarui, {$res['skipped']} dilewati."
+            "Import Archive selesai: {$res['created']} baru, {$res['updated']} diperbarui, {$res['skipped']} dilewati.",
+            $feedback['warning'],
+            $feedback['details'],
+            $feedback['status']
         );
     }
 
@@ -1061,20 +1139,23 @@ class MlodController extends Controller
             $this->importService->cleanupTempDir($extracted['temp_dir']);
         }
 
-        $warnings = [];
+        $details = [];
         if (!empty($res['skipped'])) {
-            $warnings[] = 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped']);
+            $details[] = 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped']);
         }
         if (!empty($extracted['invalid_files'])) {
-            $warnings[] = 'File format tidak didukung diabaikan: ' . implode(', ', $extracted['invalid_files']);
+            $details[] = 'File format tidak didukung diabaikan: ' . implode(', ', $extracted['invalid_files']);
         }
-        $warning = !empty($warnings) ? implode(' | ', $warnings) : null;
+        $status = $details !== [] ? (($res['matched'] === 0 && $res['created'] === 0) ? 'error' : 'warning') : null;
+        $warning = $details !== [] ? 'Sebagian file ZIP tidak dapat diproses:' : null;
 
         return $this->respondResult(
             $request,
             'archive',
             "Upload ZIP Archive selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
-            $warning
+            $warning,
+            $details,
+            $status
         );
     }
 }

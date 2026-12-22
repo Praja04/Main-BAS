@@ -1,0 +1,224 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\IMS\ImsExternalDocument;
+use App\Models\IMS\ImsMasterDocument;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class ImsMlodImportValidationTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    protected function makeDcCenterUser(): User
+    {
+        $suffix = uniqid();
+
+        return User::create([
+            'username' => 'dc_' . $suffix,
+            'email' => 'dc_' . $suffix . '@example.com',
+            'password' => Hash::make('password123'),
+            'nama_lengkap' => 'DC Center ' . $suffix,
+            'nik' => random_int(10000000, 99999999),
+            'role' => 'user',
+            'departemen' => 'IMS',
+            'bagian' => 'Document Control',
+            'jabatan' => 'dc_center',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_mlod_internal_import_rejects_in_file_duplicate_with_422_and_inserts_nothing(): void
+    {
+        $dc = $this->makeDcCenterUser();
+        $doc1 = 'SOP/DUP-FILE/001-' . uniqid();
+        $doc2 = 'SOP/DUP-FILE/002-' . uniqid();
+
+        $csv = implode("\n", [
+            'Doc. Number,Doc. Title,Type of Doc,Dept,Div,Versi,Issue Date,Revision Date,Usage Status,PIC',
+            "{$doc1},SOP Pertama,SOP,Engineering,Manufacturing,1,2026-12-01,,Aktif,Budi",
+            "{$doc2},SOP Kedua,SOP,Engineering,Manufacturing,1,2026-12-01,,Aktif,Budi",
+            "{$doc1},SOP Duplikat di File,SOP,Engineering,Manufacturing,2,2026-12-01,,Aktif,Budi",
+        ]);
+
+        $file = UploadedFile::fake()->createWithContent('mlod-dup-file.csv', $csv);
+
+        $response = $this->actingAs($dc)
+            ->postJson(route('ims.document-control.mlod.internal.import'), [
+                'import_file' => $file,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+            ]);
+
+        $errors = $response->json('errors.import_file');
+        $this->assertIsArray($errors);
+        $this->assertStringContainsString("Baris 4 ({$doc1}): duplikat Doc. Number di dalam file (sama dengan baris 2).", implode("\n", $errors));
+
+        $this->assertDatabaseMissing('ims_master_documents', ['doc_number' => $doc1]);
+        $this->assertDatabaseMissing('ims_master_documents', ['doc_number' => $doc2]);
+    }
+
+    public function test_mlod_internal_import_rejects_database_duplicate_with_422_without_overwriting(): void
+    {
+        $dc = $this->makeDcCenterUser();
+        $existingDocNumber = 'SOP/DUP-DB/' . uniqid();
+
+        ImsMasterDocument::create([
+            'doc_number' => $existingDocNumber,
+            'doc_title' => 'Judul Asli Database',
+            'type_of_doc' => 'SOP',
+            'dept' => 'Engineering',
+            'div' => 'Manufacturing',
+            'revision_number' => 1,
+            'status' => 'Aktif',
+        ]);
+
+        $newDocNumber = 'SOP/NEW-BLOCKED/' . uniqid();
+
+        $csv = implode("\n", [
+            'Doc. Number,Doc. Title,Type of Doc,Dept,Div,Versi,Issue Date,Revision Date,Usage Status,PIC',
+            "{$newDocNumber},Dokumen Baru Ikut Tertolak,SOP,Engineering,Manufacturing,0,2026-12-01,,Aktif,Budi",
+            "{$existingDocNumber},Judul Mau Timpa,SOP,Engineering,Manufacturing,5,2026-12-01,,Aktif,Budi",
+        ]);
+
+        $file = UploadedFile::fake()->createWithContent('mlod-dup-db.csv', $csv);
+
+        $response = $this->actingAs($dc)
+            ->postJson(route('ims.document-control.mlod.internal.import'), [
+                'import_file' => $file,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+            ]);
+
+        $errors = $response->json('errors.import_file');
+        $this->assertIsArray($errors);
+        $this->assertStringContainsString("Baris 3 ({$existingDocNumber}): Doc. Number sudah terdaftar di MLOD Internal.", implode("\n", $errors));
+
+        $this->assertDatabaseHas('ims_master_documents', [
+            'doc_number' => $existingDocNumber,
+            'doc_title' => 'Judul Asli Database',
+        ]);
+        $this->assertDatabaseMissing('ims_master_documents', ['doc_number' => $newDocNumber]);
+    }
+
+    public function test_mlod_internal_import_returns_warning_and_row_details_for_non_duplicate_issues(): void
+    {
+        $dc = $this->makeDcCenterUser();
+        $validDoc = 'SOP/IMP-OK/' . uniqid();
+        $badDateDoc = 'SOP/IMP-DATE/' . uniqid();
+
+        $csv = implode("\n", [
+            'Doc. Number,Doc. Title,Type of Doc,Dept,Div,Versi,Issue Date,Revision Date,Usage Status,PIC',
+            "{$validDoc},SOP Valid Pertama,SOP,Engineering,Manufacturing,1,2026-12-01,,Aktif,Budi",
+            'SOP/IMP/002,,SOP,Engineering,Manufacturing,1,2026-12-01,,Aktif,Budi',
+            "{$badDateDoc},SOP Tanggal Salah,SOP,Engineering,Manufacturing,abc,bukan-tanggal,,Aktif,Budi",
+        ]);
+
+        $file = UploadedFile::fake()->createWithContent('mlod-internal.csv', $csv);
+
+        $response = $this->actingAs($dc)
+            ->postJson(route('ims.document-control.mlod.internal.import'), [
+                'import_file' => $file,
+            ]);
+
+        $response->assertOk()
+            ->assertJson([
+                'success' => true,
+                'status' => 'warning',
+            ]);
+
+        $details = $response->json('details');
+        $this->assertIsArray($details);
+        $joined = implode("\n", $details);
+
+        $this->assertStringContainsString('Baris 3: Doc. Title wajib diisi (dilewati).', $joined);
+        $this->assertStringContainsString("Baris 4 ({$badDateDoc}): Versi 'abc' tidak valid", $joined);
+        $this->assertStringContainsString("Baris 4 ({$badDateDoc}): format Issue Date 'bukan-tanggal' tidak dikenali", $joined);
+    }
+
+    public function test_mlod_internal_import_returns_error_status_when_no_rows_succeed(): void
+    {
+        $dc = $this->makeDcCenterUser();
+
+        $csv = implode("\n", [
+            'Doc. Number,Doc. Title,Type of Doc,Dept,Div,Versi,Issue Date,Revision Date,Usage Status,PIC',
+            ',Judul Tanpa Nomor,SOP,Engineering,Manufacturing,0,2026-12-01,,Aktif,Budi',
+            'SOP/ERR/002,,SOP,Engineering,Manufacturing,0,2026-12-01,,Aktif,Budi',
+        ]);
+
+        $file = UploadedFile::fake()->createWithContent('mlod-invalid.csv', $csv);
+
+        $response = $this->actingAs($dc)
+            ->postJson(route('ims.document-control.mlod.internal.import'), [
+                'import_file' => $file,
+            ]);
+
+        $response->assertOk()
+            ->assertJson([
+                'success' => true,
+                'status' => 'error',
+            ]);
+
+        $details = $response->json('details');
+        $this->assertCount(2, $details);
+        $this->assertStringContainsString('Baris 2: Doc. Number wajib diisi', $details[0]);
+        $this->assertStringContainsString('Baris 3: Doc. Title wajib diisi', $details[1]);
+    }
+
+    public function test_mlod_external_import_rejects_duplicate_and_reports_invalid_year(): void
+    {
+        $dc = $this->makeDcCenterUser();
+
+        ImsExternalDocument::create([
+            'year_of_issue' => 2026,
+            'doc_title' => 'ISO Duplicate Test',
+            'source' => 'ISO',
+            'status' => 'Aktif',
+            'created_by' => $dc->id,
+            'updated_by' => $dc->id,
+        ]);
+
+        $dupCsv = implode("\n", [
+            'Year Of Issue,Doc. Title,Source,Status',
+            '2026,ISO Duplicate Test,ISO,Aktif',
+        ]);
+
+        $dupResponse = $this->actingAs($dc)
+            ->postJson(route('ims.document-control.mlod.external.import'), [
+                'import_file' => UploadedFile::fake()->createWithContent('mlod-ext-dup.csv', $dupCsv),
+            ]);
+
+        $dupResponse->assertStatus(422)
+            ->assertJson(['success' => false]);
+        $this->assertStringContainsString('sudah terdaftar di MLOD External', implode("\n", $dupResponse->json('errors.import_file')));
+
+        $invalidCsv = implode("\n", [
+            'Year Of Issue,Doc. Title,Source,Status',
+            'abc,ISO 9001:2015,ISO,Aktif',
+        ]);
+
+        $invalidResponse = $this->actingAs($dc)
+            ->postJson(route('ims.document-control.mlod.external.import'), [
+                'import_file' => UploadedFile::fake()->createWithContent('mlod-external.csv', $invalidCsv),
+            ]);
+
+        $invalidResponse->assertOk()
+            ->assertJson([
+                'success' => true,
+                'status' => 'error',
+            ]);
+
+        $details = $invalidResponse->json('details');
+        $this->assertStringContainsString("Baris 2: Year Of Issue 'abc' harus angka 1900-2100", $details[0]);
+    }
+}
