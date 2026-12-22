@@ -121,7 +121,7 @@
                     <button type="button" onclick="openBulkUploadModal('internal')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
                         <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
-                        Upload ZIP PDF
+                        Upload PDF / ZIP
                     </button>
                     <a id="exportInternalBtn" href="{{ route('ims.document-control.mlod.internal.export') }}"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
@@ -201,7 +201,7 @@
                     <button type="button" onclick="openBulkUploadModal('external')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
                         <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
-                        Upload ZIP Massal
+                        Upload File / ZIP
                     </button>
                     <button type="button" onclick="openUploadModal('external')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
@@ -281,7 +281,7 @@
                     <button type="button" onclick="openBulkUploadModal('archive')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
                         <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
-                        Upload ZIP Massal
+                        Upload File / ZIP
                     </button>
                     <button type="button" onclick="openUploadModal('archive')"
                         class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
@@ -718,14 +718,15 @@
                     </div>
 
                     <div>
-                        <label class="mb-1 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
-                            Pilih File Arsip (.zip)
+                        <label id="bulkFilesLabel"
+                            class="mb-1 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
+                            Pilih File PDF atau Arsip (.zip)
                         </label>
-                        <input type="file" name="zip_file" id="bulkFilesInput"
-                            accept=".zip,application/zip,application/x-zip-compressed" required
+                        <input type="file" name="upload_files[]" id="bulkFilesInput" multiple
+                            accept=".pdf,.zip,application/pdf,application/zip,application/x-zip-compressed" required
                             class="w-full rounded-xl border border-gray-200 p-2 text-xs dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
                         <p id="bulkFilesCount" class="mt-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Belum
-                            ada file ZIP dipilih.</p>
+                            ada file dipilih.</p>
                         <ul id="bulkFilesPreview"
                             class="custom-scrollbar mt-2 max-h-32 space-y-1 overflow-y-auto text-xs text-gray-600 dark:text-gray-300">
                         </ul>
@@ -738,7 +739,7 @@
                         </button>
                         <button type="submit"
                             class="rounded-xl bg-brand-500 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">
-                            Extract &amp; Upload
+                            Upload Sekarang
                         </button>
                     </div>
                 </form>
@@ -1432,7 +1433,7 @@
                 const $form = $('#bulkUploadForm');
                 $form[0].reset();
                 $form.data('target-tab', tab);
-                $('#bulkFilesCount').text('Belum ada file ZIP dipilih.');
+                $('#bulkFilesCount').text('Belum ada file dipilih.');
                 $('#bulkFilesPreview').empty();
 
                 const $defaultsBox = $('#bulkDefaultsFields');
@@ -1440,13 +1441,14 @@
                 const $sourceInput = $('#bulkSourceInput');
                 const $statusSelect = $('#bulkStatusSelect');
                 const $filesInput = $('#bulkFilesInput');
-                $filesInput.attr('accept', '.zip,application/zip,application/x-zip-compressed');
 
                 if (tab === 'internal') {
-                    $('#bulkUploadModalTitle').text('Upload ZIP PDF Massal - MLOD Internal');
+                    $('#bulkUploadModalTitle').text('Upload PDF / ZIP - MLOD Internal');
+                    $('#bulkFilesLabel').text('Pilih File PDF (Satu/Banyak) atau Arsip (.zip)');
+                    $filesInput.attr('accept', '.pdf,.zip,application/pdf,application/zip,application/x-zip-compressed');
                     $form.attr('action', mlodRoutes.internalBulkUpload);
                     $('#bulkUploadHint').html(
-                        'Unggah 1 file <strong>.zip</strong> berisi banyak file PDF. Sistem otomatis mengekstrak arsip ZIP dan mencocokkan nama file PDF dengan <strong>Doc. Number</strong> (tanda <code>/</code> boleh diganti <code>-</code> atau <code>_</code>, misalnya <code>BAS-MNL-01.pdf</code> &rarr; <code>BAS/MNL/01</code>).'
+                        'Bisa pilih <strong>1 atau beberapa file PDF langsung</strong>, atau unggah <strong>.zip</strong> jika banyak (otomatis diekstrak). Nama file PDF dicocokkan dengan <strong>Doc. Number</strong> (tanda <code>/</code> boleh diganti <code>-</code> atau <code>_</code>, misalnya <code>BAS-MNL-01.pdf</code> &rarr; <code>BAS/MNL/01</code>).'
                     );
                     $defaultsBox.addClass('hidden');
                     $yearInput.prop('required', false).removeAttr('name');
@@ -1455,12 +1457,14 @@
                     $defaultsBox.removeClass('hidden');
                     $yearInput.prop('required', true).val(new Date().getFullYear());
                     $sourceInput.prop('required', true);
+                    $('#bulkFilesLabel').text('Pilih File Dokumen (PDF/Word/Excel) atau Arsip (.zip)');
+                    $filesInput.attr('accept', '.pdf,.doc,.docx,.xls,.xlsx,.zip');
 
                     if (tab === 'external') {
-                        $('#bulkUploadModalTitle').text('Upload ZIP Massal - MLOD External');
+                        $('#bulkUploadModalTitle').text('Upload File / ZIP - MLOD External');
                         $form.attr('action', mlodRoutes.externalBulkUpload);
                         $('#bulkUploadHint').text(
-                            'Unggah 1 file .zip berisi file PDF/Word/Excel. Sistem akan mengekstrak isinya dan mencocokkan berdasarkan Doc. Title. Jika belum ada dan opsi buat baris otomatis dicentang, baris baru dibuat memakai nama file.'
+                            'Bisa pilih 1 atau beberapa file PDF/Word/Excel langsung, atau unggah .zip (otomatis diekstrak). Nama file dicocokkan berdasarkan Doc. Title. Jika belum ada dan opsi buat baris otomatis dicentang, baris baru dibuat memakai nama file.'
                         );
                         $('#bulkYearLabel').text('Default Year Of Issue');
                         $yearInput.attr('name', 'year_of_issue');
@@ -1468,10 +1472,10 @@
                         $statusSelect.html(
                             '<option value="Aktif">Aktif</option><option value="Tidak Aktif">Tidak Aktif</option>');
                     } else {
-                        $('#bulkUploadModalTitle').text('Upload ZIP Massal - Archive');
+                        $('#bulkUploadModalTitle').text('Upload File / ZIP - Archive');
                         $form.attr('action', mlodRoutes.archiveBulkUpload);
                         $('#bulkUploadHint').text(
-                            'Unggah 1 file .zip berisi file PDF/Word/Excel. Sistem akan mengekstrak isinya dan mencocokkan berdasarkan Doc. Title. Jika belum ada dan opsi buat baris otomatis dicentang, baris baru dibuat memakai nama file.'
+                            'Bisa pilih 1 atau beberapa file PDF/Word/Excel langsung, atau unggah .zip (otomatis diekstrak). Nama file dicocokkan berdasarkan Doc. Title. Jika belum ada dan opsi buat baris otomatis dicentang, baris baru dibuat memakai nama file.'
                         );
                         $('#bulkYearLabel').text('Default Year');
                         $yearInput.attr('name', 'year');
@@ -1595,13 +1599,16 @@
 
             if (canManageMlod) {
                 $('#bulkFilesInput').on('change', function() {
-                    const file = this.files && this.files[0];
-                    if (file) {
-                        const kb = Math.max(1, Math.round(file.size / 1024));
-                        $('#bulkFilesCount').text(`File ZIP siap diekstrak (${kb} KB):`);
-                        $('#bulkFilesPreview').html(`<li class="truncate">&bull; ${escHtml(file.name)}</li>`);
+                    const files = this.files ? Array.from(this.files) : [];
+                    if (files.length > 0) {
+                        $('#bulkFilesCount').text(`${files.length} file siap diunggah:`);
+                        $('#bulkFilesPreview').html(files.map(file => {
+                            const kb = Math.max(1, Math.round(file.size / 1024));
+                            const tag = file.name.toLowerCase().endsWith('.zip') ? '[ZIP] ' : '';
+                            return `<li class="truncate">&bull; ${tag}${escHtml(file.name)} (${kb} KB)</li>`;
+                        }).join(''));
                     } else {
-                        $('#bulkFilesCount').text('Belum ada file ZIP dipilih.');
+                        $('#bulkFilesCount').text('Belum ada file dipilih.');
                         $('#bulkFilesPreview').empty();
                     }
                 });

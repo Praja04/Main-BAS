@@ -334,4 +334,56 @@ class ImsMlodImportValidationTest extends TestCase
         $exportResp->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $exportResp->headers->get('Content-Type'));
     }
+
+    public function test_mlod_internal_bulk_upload_accepts_direct_pdf_or_zip(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $dc = $this->makeDcCenterUser();
+
+        $docDirect = ImsMasterDocument::create([
+            'doc_number' => 'SOP/DIR/001',
+            'doc_title' => 'Direct PDF Match',
+            'type_of_doc' => 'SOP',
+            'dept' => 'Engineering',
+            'div' => 'Manufacturing',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        $docZip = ImsMasterDocument::create([
+            'doc_number' => 'SOP/ZIP/002',
+            'doc_title' => 'ZIP PDF Match',
+            'type_of_doc' => 'SOP',
+            'dept' => 'Engineering',
+            'div' => 'Manufacturing',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        // 1. Direct PDF upload (without zip)
+        $directResp = $this->actingAs($dc)->postJson(route('ims.document-control.mlod.internal.bulk-upload'), [
+            'upload_files' => [
+                UploadedFile::fake()->create('SOP-DIR-001.pdf', 50, 'application/pdf'),
+            ],
+        ]);
+        $directResp->assertOk()->assertJson(['success' => true]);
+        $this->assertNotNull($docDirect->fresh()->file_path);
+
+        // 2. ZIP upload via upload_files[]
+        $tmpZip = tempnam(sys_get_temp_dir(), 'mlod_test_') . '.zip';
+        $zip = new \ZipArchive();
+        $zip->open($tmpZip, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $zip->addFromString('SOP-ZIP-002.pdf', '%PDF-1.4 dummy');
+        $zip->close();
+
+        $zipUpload = new UploadedFile($tmpZip, 'bundle.zip', 'application/zip', null, true);
+        $zipResp = $this->actingAs($dc)->postJson(route('ims.document-control.mlod.internal.bulk-upload'), [
+            'upload_files' => [$zipUpload],
+        ]);
+        @unlink($tmpZip);
+
+        $zipResp->assertOk()->assertJson(['success' => true]);
+        $this->assertNotNull($docZip->fresh()->file_path);
+    }
 }

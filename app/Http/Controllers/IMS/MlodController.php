@@ -1014,43 +1014,93 @@ class MlodController extends Controller
         );
     }
 
+    /**
+     * Collect direct uploaded files and/or extract files from uploaded ZIP archives.
+     *
+     * @param  array<int, string>  $allowedExtensions
+     * @return array{files: array<int, \Illuminate\Http\UploadedFile>, invalid_files: array<int, string>, temp_dirs: array<int, string>}
+     */
+    protected function collectBulkUploadFiles(Request $request, array $allowedExtensions): array
+    {
+        $uploaded = [];
+        if ($request->hasFile('upload_files')) {
+            $raw = $request->file('upload_files');
+            $uploaded = is_array($raw) ? $raw : [$raw];
+        } elseif ($request->hasFile('zip_file')) {
+            $uploaded = [$request->file('zip_file')];
+        }
+
+        $files = [];
+        $invalidFiles = [];
+        $tempDirs = [];
+
+        foreach ($uploaded as $file) {
+            if (!$file) {
+                continue;
+            }
+            $ext = strtolower($file->getClientOriginalExtension());
+            if ($ext === 'zip') {
+                $extracted = $this->importService->extractFilesFromZip($file, $allowedExtensions);
+                $files = array_merge($files, $extracted['files']);
+                $invalidFiles = array_merge($invalidFiles, $extracted['invalid_files']);
+                if (!empty($extracted['temp_dir'])) {
+                    $tempDirs[] = $extracted['temp_dir'];
+                }
+            } elseif (in_array($ext, $allowedExtensions, true)) {
+                $files[] = $file;
+            } else {
+                $invalidFiles[] = $file->getClientOriginalName();
+            }
+        }
+
+        return [
+            'files' => $files,
+            'invalid_files' => $invalidFiles,
+            'temp_dirs' => $tempDirs,
+        ];
+    }
+
     public function bulkUploadInternalFiles(Request $request)
     {
         $this->authorizeImsUser();
 
         $request->validate([
-            'zip_file' => ['required', 'file', 'mimes:zip', 'max:51200'],
+            'upload_files' => ['required_without:zip_file', 'array', 'min:1'],
+            'upload_files.*' => ['file', 'mimes:pdf,zip', 'max:51200'],
+            'zip_file' => ['required_without:upload_files', 'file', 'mimes:zip', 'max:51200'],
         ]);
 
-        $extracted = $this->importService->extractFilesFromZip($request->file('zip_file'), ['pdf']);
+        $collected = $this->collectBulkUploadFiles($request, ['pdf']);
 
         try {
-            if (empty($extracted['files'])) {
+            if (empty($collected['files'])) {
                 return response()->json([
-                    'message' => 'Tidak ada file PDF valid di dalam arsip ZIP.',
-                    'errors' => ['zip_file' => ['Arsip ZIP tidak berisi file PDF yang valid.']],
+                    'message' => 'Tidak ada file PDF valid yang ditemukan.',
+                    'errors' => ['upload_files' => ['Pilih minimal 1 file PDF atau arsip ZIP berisi PDF yang valid.']],
                 ], 422);
             }
 
-            $res = $this->importService->bulkUploadInternalFiles($extracted['files'], Auth::user());
+            $res = $this->importService->bulkUploadInternalFiles($collected['files'], Auth::user());
         } finally {
-            $this->importService->cleanupTempDir($extracted['temp_dir']);
+            foreach ($collected['temp_dirs'] as $dir) {
+                $this->importService->cleanupTempDir($dir);
+            }
         }
 
         $details = [];
         if (!empty($res['unmatched'])) {
             $details[] = 'File tidak cocok dengan Doc. Number di MLOD Internal: ' . implode(', ', $res['unmatched']);
         }
-        if (!empty($extracted['invalid_files'])) {
-            $details[] = 'File non-PDF diabaikan: ' . implode(', ', $extracted['invalid_files']);
+        if (!empty($collected['invalid_files'])) {
+            $details[] = 'File non-PDF diabaikan: ' . implode(', ', $collected['invalid_files']);
         }
         $status = $details !== [] ? ($res['matched'] === 0 ? 'error' : 'warning') : null;
-        $warning = $details !== [] ? 'Sebagian file ZIP tidak dapat diproses:' : null;
+        $warning = $details !== [] ? 'Sebagian file tidak dapat diproses:' : null;
 
         return $this->respondResult(
             $request,
             'internal',
-            "{$res['matched']} file PDF dari ZIP berhasil dicocokkan & diunggah ke MLOD Internal.",
+            "{$res['matched']} file PDF berhasil dicocokkan & diunggah ke MLOD Internal.",
             $warning,
             $details,
             $status
@@ -1086,25 +1136,27 @@ class MlodController extends Controller
         $this->authorizeImsUser();
 
         $validated = $request->validate([
-            'zip_file' => ['required', 'file', 'mimes:zip', 'max:51200'],
+            'upload_files' => ['required_without:zip_file', 'array', 'min:1'],
+            'upload_files.*' => ['file', 'mimes:pdf,doc,docx,xls,xlsx,zip', 'max:51200'],
+            'zip_file' => ['required_without:upload_files', 'file', 'mimes:zip', 'max:51200'],
             'year_of_issue' => ['required', 'integer', 'min:1900', 'max:2100'],
             'source' => ['required', 'string', 'max:255'],
             'status' => ['required', 'string', Rule::in(['Aktif', 'Tidak Aktif'])],
             'auto_create' => ['nullable', 'boolean'],
         ]);
 
-        $extracted = $this->importService->extractFilesFromZip($request->file('zip_file'), ['pdf', 'doc', 'docx', 'xls', 'xlsx']);
+        $collected = $this->collectBulkUploadFiles($request, ['pdf', 'doc', 'docx', 'xls', 'xlsx']);
 
         try {
-            if (empty($extracted['files'])) {
+            if (empty($collected['files'])) {
                 return response()->json([
-                    'message' => 'Tidak ada file dokumen valid (PDF/Word/Excel) di dalam arsip ZIP.',
-                    'errors' => ['zip_file' => ['Arsip ZIP tidak berisi file dokumen yang valid.']],
+                    'message' => 'Tidak ada file dokumen valid (PDF/Word/Excel) yang ditemukan.',
+                    'errors' => ['upload_files' => ['Pilih minimal 1 file dokumen (PDF/Word/Excel) atau arsip ZIP yang valid.']],
                 ], 422);
             }
 
             $res = $this->importService->bulkUploadExternalFiles(
-                $extracted['files'],
+                $collected['files'],
                 [
                     'year_of_issue' => (int) $validated['year_of_issue'],
                     'source' => $validated['source'],
@@ -1114,23 +1166,25 @@ class MlodController extends Controller
                 (int) Auth::id()
             );
         } finally {
-            $this->importService->cleanupTempDir($extracted['temp_dir']);
+            foreach ($collected['temp_dirs'] as $dir) {
+                $this->importService->cleanupTempDir($dir);
+            }
         }
 
         $details = [];
         if (!empty($res['skipped'])) {
             $details[] = 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped']);
         }
-        if (!empty($extracted['invalid_files'])) {
-            $details[] = 'File format tidak didukung diabaikan: ' . implode(', ', $extracted['invalid_files']);
+        if (!empty($collected['invalid_files'])) {
+            $details[] = 'File format tidak didukung diabaikan: ' . implode(', ', $collected['invalid_files']);
         }
         $status = $details !== [] ? (($res['matched'] === 0 && $res['created'] === 0) ? 'error' : 'warning') : null;
-        $warning = $details !== [] ? 'Sebagian file ZIP tidak dapat diproses:' : null;
+        $warning = $details !== [] ? 'Sebagian file tidak dapat diproses:' : null;
 
         return $this->respondResult(
             $request,
             'external',
-            "Upload ZIP MLOD External selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
+            "Upload file MLOD External selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
             $warning,
             $details,
             $status
@@ -1166,25 +1220,27 @@ class MlodController extends Controller
         $this->authorizeImsUser();
 
         $validated = $request->validate([
-            'zip_file' => ['required', 'file', 'mimes:zip', 'max:51200'],
+            'upload_files' => ['required_without:zip_file', 'array', 'min:1'],
+            'upload_files.*' => ['file', 'mimes:pdf,doc,docx,xls,xlsx,zip', 'max:51200'],
+            'zip_file' => ['required_without:upload_files', 'file', 'mimes:zip', 'max:51200'],
             'year' => ['required', 'integer', 'min:1900', 'max:2100'],
             'source' => ['required', 'string', 'max:255'],
             'status' => ['required', 'string', Rule::in(['Tersimpan', 'Sudah dimusnahkan', 'Tidak Aktif'])],
             'auto_create' => ['nullable', 'boolean'],
         ]);
 
-        $extracted = $this->importService->extractFilesFromZip($request->file('zip_file'), ['pdf', 'doc', 'docx', 'xls', 'xlsx']);
+        $collected = $this->collectBulkUploadFiles($request, ['pdf', 'doc', 'docx', 'xls', 'xlsx']);
 
         try {
-            if (empty($extracted['files'])) {
+            if (empty($collected['files'])) {
                 return response()->json([
-                    'message' => 'Tidak ada file dokumen valid (PDF/Word/Excel) di dalam arsip ZIP.',
-                    'errors' => ['zip_file' => ['Arsip ZIP tidak berisi file dokumen yang valid.']],
+                    'message' => 'Tidak ada file dokumen valid (PDF/Word/Excel) yang ditemukan.',
+                    'errors' => ['upload_files' => ['Pilih minimal 1 file dokumen (PDF/Word/Excel) atau arsip ZIP yang valid.']],
                 ], 422);
             }
 
             $res = $this->importService->bulkUploadArchiveFiles(
-                $extracted['files'],
+                $collected['files'],
                 [
                     'year' => (int) $validated['year'],
                     'source' => $validated['source'],
@@ -1194,23 +1250,25 @@ class MlodController extends Controller
                 (int) Auth::id()
             );
         } finally {
-            $this->importService->cleanupTempDir($extracted['temp_dir']);
+            foreach ($collected['temp_dirs'] as $dir) {
+                $this->importService->cleanupTempDir($dir);
+            }
         }
 
         $details = [];
         if (!empty($res['skipped'])) {
             $details[] = 'File dilewati karena tidak cocok judul: ' . implode(', ', $res['skipped']);
         }
-        if (!empty($extracted['invalid_files'])) {
-            $details[] = 'File format tidak didukung diabaikan: ' . implode(', ', $extracted['invalid_files']);
+        if (!empty($collected['invalid_files'])) {
+            $details[] = 'File format tidak didukung diabaikan: ' . implode(', ', $collected['invalid_files']);
         }
         $status = $details !== [] ? (($res['matched'] === 0 && $res['created'] === 0) ? 'error' : 'warning') : null;
-        $warning = $details !== [] ? 'Sebagian file ZIP tidak dapat diproses:' : null;
+        $warning = $details !== [] ? 'Sebagian file tidak dapat diproses:' : null;
 
         return $this->respondResult(
             $request,
             'archive',
-            "Upload ZIP Archive selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
+            "Upload file Archive selesai: {$res['matched']} cocok dengan baris lama, {$res['created']} baris baru dibuat.",
             $warning,
             $details,
             $status
