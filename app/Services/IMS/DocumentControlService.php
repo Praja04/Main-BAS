@@ -3,6 +3,7 @@
 namespace App\Services\IMS;
 
 use App\Jobs\GenerateRfdPdfJob;
+use App\Jobs\SendImsApprovalEmailJob;
 use App\Models\IMS\ImsDocumentApprovalStep;
 use App\Models\IMS\ImsDocumentRequest;
 use App\Models\IMS\ImsMasterDocument;
@@ -612,6 +613,17 @@ class DocumentControlService
             'message' => $message,
             'is_read' => false,
         ]);
+
+        $email = trim((string) User::whereKey($userId)->value('email'));
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+            SendImsApprovalEmailJob::dispatch(
+                (int) $userId,
+                (int) $docRequest->id,
+                $role,
+                $title,
+                $message
+            )->afterCommit();
+        }
     }
 
     protected function markActorNotificationsRead(ImsDocumentRequest $docRequest, User $actor): void

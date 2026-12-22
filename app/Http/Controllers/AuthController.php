@@ -103,6 +103,7 @@ class AuthController extends Controller
         $portal = Session::pull('sso_portal');
 
         if ($portal) {
+            Session::forget('url.intended');
             $redirectUrl = $this->portalTokenService->generateRedirectUrl($user, $portal);
 
             if (!$redirectUrl) {
@@ -111,7 +112,7 @@ class AuthController extends Controller
                 $redirectUrl = route('dashboard.index');
             }
         } else {
-            $redirectUrl = route('dashboard.index');
+            $redirectUrl = $this->resolveIntendedRedirectUrl($request);
         }
 
         return response()->json([
@@ -119,6 +120,34 @@ class AuthController extends Controller
             'message'  => 'Selamat datang, ' . $user->username,
             'redirect' => $redirectUrl,
         ]);
+    }
+
+    /**
+     * Resolve safe internal intended URL after login, falling back to dashboard.
+     */
+    protected function resolveIntendedRedirectUrl(Request $request): string
+    {
+        $intendedUrl = Session::pull('url.intended');
+        $fallback = route('dashboard.index');
+
+        if (!is_string($intendedUrl) || trim($intendedUrl) === '') {
+            return $fallback;
+        }
+
+        $intendedUrl = trim($intendedUrl);
+        $isRelative = str_starts_with($intendedUrl, '/') && !str_starts_with($intendedUrl, '//');
+        $host = parse_url($intendedUrl, PHP_URL_HOST);
+
+        if (!$isRelative && (!is_string($host) || strcasecmp($host, $request->getHost()) !== 0)) {
+            return $fallback;
+        }
+
+        $path = (string) (parse_url($intendedUrl, PHP_URL_PATH) ?? '/');
+        if (in_array($path, ['/login', '/logout'], true)) {
+            return $fallback;
+        }
+
+        return $intendedUrl;
     }
 
     /**
