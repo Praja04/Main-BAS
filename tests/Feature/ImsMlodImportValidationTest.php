@@ -669,4 +669,105 @@ class ImsMlodImportValidationTest extends TestCase
         $arcExport->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $arcExport->headers->get('Content-Type'));
     }
+
+    public function test_mlod_all_tabs_import_normalize_dept_and_div_codes_to_master_names(): void
+    {
+        $dc = $this->makeDcCenterUser();
+
+        $deptHr = \App\Models\Department::firstOrCreate(
+            ['code' => 'THRG'],
+            ['name' => 'Human Resources & GA Test', 'is_active' => true]
+        );
+        $deptEng = \App\Models\Department::firstOrCreate(
+            ['code' => 'TENG-M'],
+            ['name' => 'Engineering Maintenance Test', 'is_active' => true]
+        );
+
+        // Two departments sharing the same division code "TOPR"
+        \App\Models\Division::firstOrCreate(
+            ['department_id' => $deptHr->id, 'code' => 'TOPR'],
+            ['name' => 'HR Operations Test', 'is_active' => true]
+        );
+        \App\Models\Division::firstOrCreate(
+            ['department_id' => $deptEng->id, 'code' => 'TOPR'],
+            ['name' => 'Engineering Operations Test', 'is_active' => true]
+        );
+
+        // 1. MLOD Internal: spacing/dash variations on dept code + dept-scoped div code
+        $intDocHr = 'SOP/NORM/HR-' . uniqid();
+        $intDocEng = 'SOP/NORM/ENG-' . uniqid();
+        $intCsv = implode("\n", [
+            'Doc. Number,Doc. Title,Type of Doc,Dept,Div,Versi,Issue Date,Revision Date,Usage Status,PIC',
+            "{$intDocHr},Norm HR Doc,SOP,thrg,topr,0,2026-12-01,,Aktif,Andi",
+            "{$intDocEng},Norm Eng Doc,SOP,teng m,TOPR,0,2026-12-01,,Aktif,Budi",
+        ]);
+
+        $this->actingAs($dc)->postJson(route('ims.document-control.mlod.internal.import'), [
+            'import_file' => UploadedFile::fake()->createWithContent('internal-norm.csv', $intCsv),
+        ])->assertOk();
+
+        $this->assertDatabaseHas('ims_master_documents', [
+            'doc_number' => $intDocHr,
+            'dept' => 'Human Resources & GA Test',
+            'div' => 'HR Operations Test',
+        ]);
+        $this->assertDatabaseHas('ims_master_documents', [
+            'doc_number' => $intDocEng,
+            'dept' => 'Engineering Maintenance Test',
+            'div' => 'Engineering Operations Test',
+        ]);
+
+        // 2. MLOD External: dept/div codes normalized to official names; non-master sources preserved
+        $extTitleDept = 'Ext Norm Dept ' . uniqid();
+        $extTitleBpom = 'Ext Keep BPOM ' . uniqid();
+        $extCsv = implode("\n", [
+            'Year Of Issue,Doc. Title,Source,Status',
+            "2026,{$extTitleDept},thrg,Aktif",
+            "2026,{$extTitleBpom},BPOM,Aktif",
+        ]);
+
+        $this->actingAs($dc)->postJson(route('ims.document-control.mlod.external.import'), [
+            'import_file' => UploadedFile::fake()->createWithContent('external-norm.csv', $extCsv),
+        ])->assertOk();
+
+        $this->assertDatabaseHas('ims_external_documents', [
+            'doc_title' => $extTitleDept,
+            'source' => 'Human Resources & GA Test',
+        ]);
+        $this->assertDatabaseHas('ims_external_documents', [
+            'doc_title' => $extTitleBpom,
+            'source' => 'BPOM',
+        ]);
+
+        // Re-importing same External doc with official name instead of code is caught as duplicate (422)
+        $extDupCsv = implode("\n", [
+            'Year Of Issue,Doc. Title,Source,Status',
+            "2026,{$extTitleDept},Human Resources & GA Test,Aktif",
+        ]);
+        $this->actingAs($dc)->postJson(route('ims.document-control.mlod.external.import'), [
+            'import_file' => UploadedFile::fake()->createWithContent('external-dup.csv', $extDupCsv),
+        ])->assertStatus(422);
+
+        // 3. MLOD Archive: dept/div codes normalized to official names; non-master sources preserved
+        $arcTitleDept = 'Arc Norm Dept ' . uniqid();
+        $arcTitleIso = 'Arc Keep ISO ' . uniqid();
+        $arcCsv = implode("\n", [
+            'Year,Doc. Title,Source,Status',
+            "2025,{$arcTitleDept},teng m,Tersimpan",
+            "2025,{$arcTitleIso},ISO 9001,Tersimpan",
+        ]);
+
+        $this->actingAs($dc)->postJson(route('ims.document-control.mlod.archive.import'), [
+            'import_file' => UploadedFile::fake()->createWithContent('archive-norm.csv', $arcCsv),
+        ])->assertOk();
+
+        $this->assertDatabaseHas('ims_archive_documents', [
+            'doc_title' => $arcTitleDept,
+            'source' => 'Engineering Maintenance Test',
+        ]);
+        $this->assertDatabaseHas('ims_archive_documents', [
+            'doc_title' => $arcTitleIso,
+            'source' => 'ISO 9001',
+        ]);
+    }
 }

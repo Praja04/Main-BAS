@@ -155,10 +155,10 @@ class MlodImportService
                 $typeRaw = $this->firstNonEmpty($row, ['typeofdoc', 'type', 'jenisdokumen']);
                 $typeOfDoc = $this->normalizeTypeOfDoc($typeRaw !== '' ? $typeRaw : 'SOP');
 
-                $rawDept = $this->firstNonEmpty($row, ['dept', 'departemen']);
-                $rawDiv = $this->firstNonEmpty($row, ['div', 'divisi']);
+                $rawDept = $this->firstNonEmpty($row, ['dept', 'departemen', 'department', 'kodedept', 'deptcode']);
+                $rawDiv = $this->firstNonEmpty($row, ['div', 'divisi', 'division', 'bagian', 'divisibagian', 'kodediv', 'divcode']);
                 $dept = $this->resolveMasterName($rawDept !== '' ? $rawDept : null, $deptLookup);
-                $div = $this->resolveMasterName($rawDiv !== '' ? $rawDiv : null, $divLookup);
+                $div = $this->resolveDivisionName($rawDiv !== '' ? $rawDiv : null, $dept, $divLookup);
 
                 $versiRaw = $this->firstNonEmpty($row, ['versi', 'revision', 'revisionnumber', 'rev']);
                 if ($versiRaw !== '' && (!is_numeric($versiRaw) || (int) $versiRaw < 0)) {
@@ -233,6 +233,7 @@ class MlodImportService
             return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
         }
 
+        $orgLookup = $this->buildOrganizationLookup();
         $seenKeys = [];
         $existingKeys = ImsExternalDocument::query()
             ->get(['year_of_issue', 'source', 'doc_title'])
@@ -245,7 +246,8 @@ class MlodImportService
             $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
             $yearRaw = $this->firstNonEmpty($row, ['yearofissue', 'year', 'tahun']);
             $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
-            $source = $this->firstNonEmpty($row, ['source', 'sumber']);
+            $rawSource = $this->firstNonEmpty($row, ['source', 'sumber', 'dept', 'departemen', 'div', 'divisi']);
+            $source = $rawSource !== '' ? (string) $this->resolveMasterName($rawSource, $orgLookup) : '';
 
             if (!is_numeric($yearRaw) || (int) $yearRaw < 1900 || (int) $yearRaw > 2100 || $docTitle === '' || $source === '') {
                 continue;
@@ -266,12 +268,13 @@ class MlodImportService
             return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
         }
 
-        DB::transaction(function () use ($rows, $userId, &$created, &$skipped, &$issues) {
+        DB::transaction(function () use ($rows, $userId, $orgLookup, &$created, &$skipped, &$issues) {
             foreach ($rows as $idx => $row) {
                 $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
                 $yearRaw = $this->firstNonEmpty($row, ['yearofissue', 'year', 'tahun']);
                 $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
-                $source = $this->firstNonEmpty($row, ['source', 'sumber']);
+                $rawSource = $this->firstNonEmpty($row, ['source', 'sumber', 'dept', 'departemen', 'div', 'divisi']);
+                $source = $rawSource !== '' ? (string) $this->resolveMasterName($rawSource, $orgLookup) : '';
 
                 $rowErrors = [];
                 if (!is_numeric($yearRaw) || (int) $yearRaw < 1900 || (int) $yearRaw > 2100) {
@@ -330,6 +333,7 @@ class MlodImportService
             return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
         }
 
+        $orgLookup = $this->buildOrganizationLookup();
         $seenKeys = [];
         $existingKeys = ImsArchiveDocument::query()
             ->get(['year', 'source', 'doc_title'])
@@ -342,7 +346,8 @@ class MlodImportService
             $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
             $yearRaw = $this->firstNonEmpty($row, ['year', 'yearofissue', 'tahun']);
             $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
-            $source = $this->firstNonEmpty($row, ['source', 'sumber', 'dept']);
+            $rawSource = $this->firstNonEmpty($row, ['source', 'sumber', 'dept', 'departemen', 'div', 'divisi']);
+            $source = $rawSource !== '' ? (string) $this->resolveMasterName($rawSource, $orgLookup) : '';
 
             if (!is_numeric($yearRaw) || (int) $yearRaw < 1900 || (int) $yearRaw > 2100 || $docTitle === '' || $source === '') {
                 continue;
@@ -363,12 +368,13 @@ class MlodImportService
             return compact('created', 'updated', 'skipped', 'issues', 'duplicates');
         }
 
-        DB::transaction(function () use ($rows, $userId, &$created, &$skipped, &$issues) {
+        DB::transaction(function () use ($rows, $userId, $orgLookup, &$created, &$skipped, &$issues) {
             foreach ($rows as $idx => $row) {
                 $rowNum = (int) ($row['_row_number'] ?? ($idx + 2));
                 $yearRaw = $this->firstNonEmpty($row, ['year', 'yearofissue', 'tahun']);
                 $docTitle = $this->firstNonEmpty($row, ['doctitle', 'docname', 'docnametitle', 'judul']);
-                $source = $this->firstNonEmpty($row, ['source', 'sumber', 'dept']);
+                $rawSource = $this->firstNonEmpty($row, ['source', 'sumber', 'dept', 'departemen', 'div', 'divisi']);
+                $source = $rawSource !== '' ? (string) $this->resolveMasterName($rawSource, $orgLookup) : '';
 
                 $rowErrors = [];
                 if (!is_numeric($yearRaw) || (int) $yearRaw < 1900 || (int) $yearRaw > 2100) {
@@ -782,7 +788,7 @@ class MlodImportService
                 ->chunkById(500, function ($docs) use ($deptLookup, $divLookup, $validDeptNames, &$updatedRows, &$updatedDept, &$updatedDiv, &$unmappedDepts) {
                     foreach ($docs as $doc) {
                         $newDept = $this->resolveMasterName($doc->dept, $deptLookup);
-                        $newDiv = $this->resolveMasterName($doc->div, $divLookup);
+                        $newDiv = $this->resolveDivisionName($doc->div, $newDept, $divLookup);
 
                         $dirty = [];
                         if ($newDept !== $doc->dept) {
@@ -818,50 +824,140 @@ class MlodImportService
         ];
     }
 
+    protected function normalizeLookupKey(string $value): string
+    {
+        return strtolower(trim((string) preg_replace('/\s+/', ' ', $value)));
+    }
+
     /**
-     * @return array<string, string>
+     * Register a candidate key into exact/norm maps, keeping norm keys only when unambiguous.
+     *
+     * @param  array<string, string>  $exactMap
+     * @param  array<string, string>  $normMap
+     * @param  array<string, bool>    $ambiguousNorms
+     */
+    protected function registerLookupEntry(
+        string $rawKey,
+        string $officialName,
+        array &$exactMap,
+        array &$normMap,
+        array &$ambiguousNorms
+    ): void {
+        $exactKey = $this->normalizeLookupKey($rawKey);
+        if ($exactKey !== '') {
+            $exactMap[$exactKey] = $officialName;
+        }
+
+        $normKey = $this->normalizeIdentifier($rawKey);
+        if ($normKey === '') {
+            return;
+        }
+
+        if (isset($ambiguousNorms[$normKey])) {
+            return;
+        }
+
+        if (isset($normMap[$normKey]) && $normMap[$normKey] !== $officialName) {
+            unset($normMap[$normKey]);
+            $ambiguousNorms[$normKey] = true;
+            return;
+        }
+
+        $normMap[$normKey] = $officialName;
+    }
+
+    /**
+     * @return array{exact: array<string, string>, norm: array<string, string>}
      */
     protected function buildDepartmentLookup(): array
     {
-        $map = [];
+        $exact = [];
+        $norm = [];
+        $ambiguous = [];
+
         foreach (Department::query()->get(['code', 'name']) as $dept) {
             $name = trim((string) $dept->name);
             if ($name === '') {
                 continue;
             }
-            $code = strtolower(trim((string) $dept->code));
+            $code = trim((string) $dept->code);
             if ($code !== '') {
-                $map[$code] = $name;
+                $this->registerLookupEntry($code, $name, $exact, $norm, $ambiguous);
             }
-            $map[strtolower($name)] = $name;
+            $this->registerLookupEntry($name, $name, $exact, $norm, $ambiguous);
         }
 
-        return $map;
+        return ['exact' => $exact, 'norm' => $norm];
     }
 
     /**
-     * @return array<string, string>
+     * @return array{
+     *     scoped_exact: array<string, string>,
+     *     scoped_norm: array<string, string>,
+     *     global_exact: array<string, string>,
+     *     global_norm: array<string, string>
+     * }
      */
     protected function buildDivisionLookup(): array
     {
-        $map = [];
-        foreach (Division::query()->get(['code', 'name']) as $div) {
+        $scopedExact = [];
+        $scopedNorm = [];
+        $scopedAmbiguous = [];
+        $globalExact = [];
+        $globalNorm = [];
+        $globalAmbiguous = [];
+
+        foreach (Division::with('department:id,code,name')->get(['id', 'department_id', 'code', 'name']) as $div) {
             $name = trim((string) $div->name);
             if ($name === '') {
                 continue;
             }
-            $code = strtolower(trim((string) $div->code));
+
+            $code = trim((string) $div->code);
+            $deptName = trim((string) ($div->department->name ?? ''));
+            $deptKey = $deptName !== '' ? $this->normalizeLookupKey($deptName) : '';
+
             if ($code !== '') {
-                $map[$code] = $name;
+                $this->registerLookupEntry($code, $name, $globalExact, $globalNorm, $globalAmbiguous);
+                if ($deptKey !== '') {
+                    $scopedExact[$deptKey . '|' . $this->normalizeLookupKey($code)] = $name;
+                    $scopedNorm[$deptKey . '|' . $this->normalizeIdentifier($code)] = $name;
+                }
             }
-            $map[strtolower($name)] = $name;
+
+            $this->registerLookupEntry($name, $name, $globalExact, $globalNorm, $globalAmbiguous);
+            if ($deptKey !== '') {
+                $scopedExact[$deptKey . '|' . $this->normalizeLookupKey($name)] = $name;
+                $scopedNorm[$deptKey . '|' . $this->normalizeIdentifier($name)] = $name;
+            }
         }
 
-        return $map;
+        return [
+            'scoped_exact' => $scopedExact,
+            'scoped_norm' => $scopedNorm,
+            'global_exact' => $globalExact,
+            'global_norm' => $globalNorm,
+        ];
     }
 
     /**
-     * @param  array<string, string>  $lookup
+     * Build combined organization lookup (Department prioritized over Division) for External & Archive Source.
+     *
+     * @return array{exact: array<string, string>, norm: array<string, string>}
+     */
+    protected function buildOrganizationLookup(): array
+    {
+        $dept = $this->buildDepartmentLookup();
+        $div = $this->buildDivisionLookup();
+
+        return [
+            'exact' => $dept['exact'] + $div['global_exact'],
+            'norm' => $dept['norm'] + $div['global_norm'],
+        ];
+    }
+
+    /**
+     * @param  array{exact: array<string, string>, norm: array<string, string>}  $lookup
      */
     protected function resolveMasterName(?string $value, array $lookup): ?string
     {
@@ -870,7 +966,58 @@ class MlodImportService
             return $value === null ? null : '';
         }
 
-        return $lookup[strtolower($clean)] ?? $clean;
+        $exactKey = $this->normalizeLookupKey($clean);
+        if (isset($lookup['exact'][$exactKey])) {
+            return $lookup['exact'][$exactKey];
+        }
+
+        $normKey = $this->normalizeIdentifier($clean);
+        if ($normKey !== '' && isset($lookup['norm'][$normKey])) {
+            return $lookup['norm'][$normKey];
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Resolve Division name, preferring a match scoped under the resolved Department.
+     *
+     * @param  array{
+     *     scoped_exact: array<string, string>,
+     *     scoped_norm: array<string, string>,
+     *     global_exact: array<string, string>,
+     *     global_norm: array<string, string>
+     * }  $divLookup
+     */
+    protected function resolveDivisionName(?string $value, ?string $resolvedDept, array $divLookup): ?string
+    {
+        $clean = trim((string) $value);
+        if ($clean === '') {
+            return $value === null ? null : '';
+        }
+
+        $exactKey = $this->normalizeLookupKey($clean);
+        $normKey = $this->normalizeIdentifier($clean);
+        $deptKey = trim((string) $resolvedDept) !== '' ? $this->normalizeLookupKey((string) $resolvedDept) : '';
+
+        if ($deptKey !== '') {
+            if (isset($divLookup['scoped_exact']["{$deptKey}|{$exactKey}"])) {
+                return $divLookup['scoped_exact']["{$deptKey}|{$exactKey}"];
+            }
+            if ($normKey !== '' && isset($divLookup['scoped_norm']["{$deptKey}|{$normKey}"])) {
+                return $divLookup['scoped_norm']["{$deptKey}|{$normKey}"];
+            }
+        }
+
+        if (isset($divLookup['global_exact'][$exactKey])) {
+            return $divLookup['global_exact'][$exactKey];
+        }
+
+        if ($normKey !== '' && isset($divLookup['global_norm'][$normKey])) {
+            return $divLookup['global_norm'][$normKey];
+        }
+
+        return $clean;
     }
 
     protected function normalizeIdentifier(string $value): string
