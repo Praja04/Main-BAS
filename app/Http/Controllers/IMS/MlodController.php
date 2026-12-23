@@ -41,6 +41,33 @@ class MlodController extends Controller
     }
 
     /**
+     * Parse single, comma-separated, or array filter values from request query.
+     *
+     * @return array<int, string>
+     */
+    protected function parseMultiFilter(Request $request, string $key): array
+    {
+        $raw = $request->query($key);
+        $items = [];
+
+        if (is_array($raw)) {
+            $items = $raw;
+        } elseif (is_string($raw) && trim($raw) !== '') {
+            $items = explode(',', $raw);
+        }
+
+        $unique = [];
+        foreach ($items as $item) {
+            $clean = trim((string) $item);
+            if ($clean !== '') {
+                $unique[strtolower($clean)] = $clean;
+            }
+        }
+
+        return array_values($unique);
+    }
+
+    /**
      * Display MLOD workspace with tabs: internal, external, archive.
      */
     public function index(Request $request)
@@ -54,7 +81,8 @@ class MlodController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         $statusFilter = trim((string) $request->query('status', ''));
-        $deptFilter = trim((string) $request->query('dept', ''));
+        $deptFilters = $this->parseMultiFilter($request, 'dept');
+        $divFilters = $this->parseMultiFilter($request, 'div');
 
         $internalQuery = ImsMasterDocument::query()->orderBy('doc_number');
         if ($tab === 'internal') {
@@ -68,11 +96,19 @@ class MlodController extends Controller
                 });
             }
             if ($statusFilter !== '') {
-                $queryStatus = $statusFilter;
-                $internalQuery->where('status', $queryStatus);
+                $internalQuery->where('status', $statusFilter);
             }
-            if ($deptFilter !== '') {
-                $internalQuery->whereRaw('LOWER(TRIM(dept)) = ?', [strtolower($deptFilter)]);
+            if ($deptFilters !== []) {
+                $internalQuery->whereIn(
+                    DB::raw('LOWER(TRIM(dept))'),
+                    array_map('strtolower', $deptFilters)
+                );
+            }
+            if ($divFilters !== []) {
+                $internalQuery->whereIn(
+                    DB::raw('LOWER(TRIM(`div`))'),
+                    array_map('strtolower', $divFilters)
+                );
             }
         }
 
@@ -127,11 +163,62 @@ class MlodController extends Controller
         natcasesort($internalDepts);
         $internalDepts = array_values($internalDepts);
 
+        $divisions = $this->orgService->getDivisionNames();
+        $existingInternalDivs = ImsMasterDocument::query()
+            ->whereNotNull('div')
+            ->where('div', '!=', '')
+            ->distinct()
+            ->pluck('div')
+            ->all();
+
+        $internalDivsMap = [];
+        foreach (array_merge($divisions, $existingInternalDivs) as $divName) {
+            $cleanDiv = trim((string) $divName);
+            if ($cleanDiv === '') {
+                continue;
+            }
+            $key = strtolower($cleanDiv);
+            if (!isset($internalDivsMap[$key])) {
+                $internalDivsMap[$key] = $cleanDiv;
+            }
+        }
+        $internalDivs = array_values($internalDivsMap);
+        natcasesort($internalDivs);
+        $internalDivs = array_values($internalDivs);
+
+        $sourceFilters = $this->parseMultiFilter($request, 'source');
+        $yearFilters = $this->parseMultiFilter($request, 'year');
+
+        $externalSources = $this->distinctSortedStrings(
+            ImsExternalDocument::query()->whereNotNull('source')->where('source', '!=', '')->distinct()->pluck('source')->all()
+        );
+        $externalYears = ImsExternalDocument::query()
+            ->whereNotNull('year_of_issue')
+            ->distinct()
+            ->orderByDesc('year_of_issue')
+            ->pluck('year_of_issue')
+            ->map(fn ($y) => (string) $y)
+            ->all();
+
+        $archiveSources = $this->distinctSortedStrings(
+            ImsArchiveDocument::query()->whereNotNull('source')->where('source', '!=', '')->distinct()->pluck('source')->all()
+        );
+        $archiveYears = ImsArchiveDocument::query()
+            ->whereNotNull('year')
+            ->distinct()
+            ->orderByDesc('year')
+            ->pluck('year')
+            ->map(fn ($y) => (string) $y)
+            ->all();
+
         return view('ims.document_control.mlod', [
             'tab' => $tab,
             'search' => $search,
             'statusFilter' => $statusFilter,
-            'deptFilter' => $deptFilter,
+            'deptFilters' => $deptFilters,
+            'divFilters' => $divFilters,
+            'sourceFilters' => $sourceFilters,
+            'yearFilters' => $yearFilters,
             'canManageMlod' => $canManageMlod,
             'internalDocs' => $internalQuery->paginate(15, ['*'], 'internal_page')->withQueryString(),
             'externalDocs' => $externalQuery->paginate(15, ['*'], 'external_page')->withQueryString(),
@@ -147,7 +234,12 @@ class MlodController extends Controller
                 : collect(),
             'departments' => $departments,
             'internalDepts' => $internalDepts,
-            'divisions' => $this->orgService->getDivisionNames(),
+            'internalDivs' => $internalDivs,
+            'externalSources' => $externalSources,
+            'externalYears' => $externalYears,
+            'archiveSources' => $archiveSources,
+            'archiveYears' => $archiveYears,
+            'divisions' => $divisions,
             'documentTypes' => config('ims.document_types', []),
         ]);
     }
@@ -251,9 +343,19 @@ class MlodController extends Controller
             if ($statusFilter !== '') {
                 $query->where('status', $statusFilter);
             }
-            $deptFilter = trim((string) $request->query('dept', ''));
-            if ($deptFilter !== '') {
-                $query->whereRaw('LOWER(TRIM(dept)) = ?', [strtolower($deptFilter)]);
+            $deptFilters = $this->parseMultiFilter($request, 'dept');
+            if ($deptFilters !== []) {
+                $query->whereIn(
+                    DB::raw('LOWER(TRIM(dept))'),
+                    array_map('strtolower', $deptFilters)
+                );
+            }
+            $divFilters = $this->parseMultiFilter($request, 'div');
+            if ($divFilters !== []) {
+                $query->whereIn(
+                    DB::raw('LOWER(TRIM(`div`))'),
+                    array_map('strtolower', $divFilters)
+                );
             }
 
             $docs = $query->get();
@@ -322,6 +424,17 @@ class MlodController extends Controller
             if ($statusFilter !== '') {
                 $query->where('status', $statusFilter);
             }
+            $sourceFilters = $this->parseMultiFilter($request, 'source');
+            if ($sourceFilters !== []) {
+                $query->whereIn(
+                    DB::raw('LOWER(TRIM(source))'),
+                    array_map('strtolower', $sourceFilters)
+                );
+            }
+            $yearFilters = array_values(array_filter(array_map('intval', $this->parseMultiFilter($request, 'year')), fn ($y) => $y > 0));
+            if ($yearFilters !== []) {
+                $query->whereIn('year_of_issue', $yearFilters);
+            }
 
             $rows = $query->get()->map(fn (ImsExternalDocument $doc) => [
                 'id' => $doc->id,
@@ -338,6 +451,17 @@ class MlodController extends Controller
             $query = ImsArchiveDocument::query()->orderByDesc('year')->orderBy('doc_title');
             if ($statusFilter !== '') {
                 $query->where('status', $statusFilter);
+            }
+            $sourceFilters = $this->parseMultiFilter($request, 'source');
+            if ($sourceFilters !== []) {
+                $query->whereIn(
+                    DB::raw('LOWER(TRIM(source))'),
+                    array_map('strtolower', $sourceFilters)
+                );
+            }
+            $yearFilters = array_values(array_filter(array_map('intval', $this->parseMultiFilter($request, 'year')), fn ($y) => $y > 0));
+            if ($yearFilters !== []) {
+                $query->whereIn('year', $yearFilters);
             }
 
             $rows = $query->get()->map(fn (ImsArchiveDocument $doc) => [
@@ -661,10 +785,23 @@ class MlodController extends Controller
         if ($status !== '') {
             $query->where('status', $status);
         }
-        $dept = trim((string) $request->query('dept', ''));
-        if ($dept !== '') {
-            $query->whereRaw('LOWER(TRIM(dept)) = ?', [strtolower($dept)]);
+        $deptValues = $this->parseMultiFilter($request, 'dept');
+        if ($deptValues !== []) {
+            $query->whereIn(
+                DB::raw('LOWER(TRIM(dept))'),
+                array_map('strtolower', $deptValues)
+            );
         }
+        $divValues = $this->parseMultiFilter($request, 'div');
+        if ($divValues !== []) {
+            $query->whereIn(
+                DB::raw('LOWER(TRIM(`div`))'),
+                array_map('strtolower', $divValues)
+            );
+        }
+
+        $dept = implode(', ', $deptValues);
+        $div = implode(', ', $divValues);
 
         $rows = $query->get([
             'doc_number',
@@ -680,7 +817,7 @@ class MlodController extends Controller
         ]);
         $filename = 'mlod-internal-' . now()->format('Ymd') . '.pdf';
 
-        return Pdf::loadView('ims.pdf.mlod-internal', compact('rows', 'status', 'dept'))
+        return Pdf::loadView('ims.pdf.mlod-internal', compact('rows', 'status', 'dept', 'div'))
             ->setPaper('a4', 'landscape')
             ->download($filename);
     }
@@ -780,7 +917,7 @@ class MlodController extends Controller
         return $this->respondResult($request, 'external', 'File dokumen eksternal berhasil diunggah.');
     }
 
-    public function downloadExternalFile(ImsExternalDocument $document)
+    public function downloadExternalFile(Request $request, ImsExternalDocument $document)
     {
         if (!$document->file_path || !Storage::disk('public')->exists($document->file_path)) {
             abort(404, 'File dokumen eksternal belum diunggah.');
@@ -788,11 +925,14 @@ class MlodController extends Controller
 
         $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: ('external-' . $document->id . '.pdf');
+        $disposition = (!$request->boolean('download') && $this->watermarkService->isPdfFile($fullPath, $filename))
+            ? 'inline'
+            : 'attachment';
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
             $filename,
-            'attachment',
+            $disposition,
             Auth::user(),
             $document
         );
@@ -824,14 +964,29 @@ class MlodController extends Controller
                     ->orWhere('source', 'like', "%{$search}%");
             });
         }
-        if ($status = trim((string) $request->query('status', ''))) {
+        $status = trim((string) $request->query('status', ''));
+        if ($status !== '') {
             $query->where('status', $status);
         }
+        $sourceValues = $this->parseMultiFilter($request, 'source');
+        if ($sourceValues !== []) {
+            $query->whereIn(
+                DB::raw('LOWER(TRIM(source))'),
+                array_map('strtolower', $sourceValues)
+            );
+        }
+        $yearValues = array_values(array_filter(array_map('intval', $this->parseMultiFilter($request, 'year')), fn ($y) => $y > 0));
+        if ($yearValues !== []) {
+            $query->whereIn('year_of_issue', $yearValues);
+        }
+
+        $source = implode(', ', $sourceValues);
+        $year = implode(', ', $yearValues);
 
         $rows = $query->get(['year_of_issue', 'doc_title', 'source', 'status']);
         $filename = 'mlod-external-' . now()->format('Ymd') . '.pdf';
 
-        return Pdf::loadView('ims.pdf.mlod-external', compact('rows'))
+        return Pdf::loadView('ims.pdf.mlod-external', compact('rows', 'status', 'source', 'year'))
             ->setPaper('a4', 'portrait')
             ->download($filename);
     }
@@ -931,7 +1086,7 @@ class MlodController extends Controller
         return $this->respondResult($request, 'archive', 'File Archive berhasil diunggah.');
     }
 
-    public function downloadArchiveFile(ImsArchiveDocument $document)
+    public function downloadArchiveFile(Request $request, ImsArchiveDocument $document)
     {
         if (!$document->file_path || !Storage::disk('public')->exists($document->file_path)) {
             abort(404, 'File archive belum diunggah.');
@@ -939,11 +1094,14 @@ class MlodController extends Controller
 
         $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: ('archive-' . $document->id . '.pdf');
+        $disposition = (!$request->boolean('download') && $this->watermarkService->isPdfFile($fullPath, $filename))
+            ? 'inline'
+            : 'attachment';
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
             $filename,
-            'attachment',
+            $disposition,
             Auth::user(),
             $document
         );
@@ -975,16 +1133,54 @@ class MlodController extends Controller
                     ->orWhere('source', 'like', "%{$search}%");
             });
         }
-        if ($status = trim((string) $request->query('status', ''))) {
+        $status = trim((string) $request->query('status', ''));
+        if ($status !== '') {
             $query->where('status', $status);
         }
+        $sourceValues = $this->parseMultiFilter($request, 'source');
+        if ($sourceValues !== []) {
+            $query->whereIn(
+                DB::raw('LOWER(TRIM(source))'),
+                array_map('strtolower', $sourceValues)
+            );
+        }
+        $yearValues = array_values(array_filter(array_map('intval', $this->parseMultiFilter($request, 'year')), fn ($y) => $y > 0));
+        if ($yearValues !== []) {
+            $query->whereIn('year', $yearValues);
+        }
+
+        $source = implode(', ', $sourceValues);
+        $year = implode(', ', $yearValues);
 
         $rows = $query->get(['year', 'doc_title', 'source', 'status']);
         $filename = 'mlod-archive-' . now()->format('Ymd') . '.pdf';
 
-        return Pdf::loadView('ims.pdf.mlod-archive', compact('rows'))
+        return Pdf::loadView('ims.pdf.mlod-archive', compact('rows', 'status', 'source', 'year'))
             ->setPaper('a4', 'portrait')
             ->download($filename);
+    }
+
+    /**
+     * @param  array<int, string>  $items
+     * @return array<int, string>
+     */
+    protected function distinctSortedStrings(array $items): array
+    {
+        $map = [];
+        foreach ($items as $item) {
+            $clean = trim((string) $item);
+            if ($clean === '') {
+                continue;
+            }
+            $key = strtolower($clean);
+            if (!isset($map[$key])) {
+                $map[$key] = $clean;
+            }
+        }
+        $list = array_values($map);
+        natcasesort($list);
+
+        return array_values($list);
     }
 
     // ==================== BULK IMPORT & BULK UPLOAD ====================

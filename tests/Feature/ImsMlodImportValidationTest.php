@@ -333,6 +333,50 @@ class ImsMlodImportValidationTest extends TestCase
         ]));
         $exportResp->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $exportResp->headers->get('Content-Type'));
+
+        // Multi-select dept & div filtering
+        $deptC = 'DEPT_FLT_C_' . uniqid();
+        $divX = 'DIV_FLT_X_' . uniqid();
+        $divY = 'DIV_FLT_Y_' . uniqid();
+
+        ImsMasterDocument::create([
+            'doc_number' => 'SOP/FLT/C-' . uniqid(),
+            'doc_title' => 'Dokumen Dept C Div X',
+            'type_of_doc' => 'SOP',
+            'dept' => $deptC,
+            'div' => $divX,
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        ImsMasterDocument::create([
+            'doc_number' => 'SOP/FLT/D-' . uniqid(),
+            'doc_title' => 'Dokumen Dept C Div Y',
+            'type_of_doc' => 'SOP',
+            'dept' => $deptC,
+            'div' => $divY,
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        $multiResp = $this->actingAs($dc)->getJson(route('ims.document-control.mlod.data', [
+            'tab' => 'internal',
+            'dept' => "{$deptA},{$deptC}",
+            'div' => "{$divX},Manufacturing",
+        ]));
+
+        $multiResp->assertOk();
+        $multiRows = $multiResp->json('data');
+        $this->assertCount(2, $multiRows);
+        $this->assertEqualsCanonicalizing([$deptA, $deptC], array_column($multiRows, 'dept'));
+        $this->assertEqualsCanonicalizing(['Manufacturing', $divX], array_column($multiRows, 'div'));
+
+        $multiExportResp = $this->actingAs($dc)->get(route('ims.document-control.mlod.internal.export', [
+            'dept' => "{$deptA},{$deptC}",
+            'div' => "{$divX},Manufacturing",
+        ]));
+        $multiExportResp->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $multiExportResp->headers->get('Content-Type'));
     }
 
     public function test_mlod_internal_bulk_upload_accepts_direct_pdf_or_zip(): void
@@ -540,5 +584,89 @@ class ImsMlodImportValidationTest extends TestCase
             'dept' => 'Production',
             'div' => 'Manufacturing',
         ]);
+    }
+
+    public function test_mlod_external_and_archive_support_multiselect_source_and_year_filters_and_export(): void
+    {
+        $dc = $this->makeDcCenterUser();
+
+        $srcIso = 'ISO_FLT_' . uniqid();
+        $srcBpom = 'BPOM_FLT_' . uniqid();
+
+        ImsExternalDocument::create([
+            'year_of_issue' => 2024,
+            'doc_title' => 'Ext Doc 1',
+            'source' => $srcIso,
+            'status' => 'Aktif',
+            'created_by' => $dc->id,
+            'updated_by' => $dc->id,
+        ]);
+        ImsExternalDocument::create([
+            'year_of_issue' => 2025,
+            'doc_title' => 'Ext Doc 2',
+            'source' => $srcBpom,
+            'status' => 'Aktif',
+            'created_by' => $dc->id,
+            'updated_by' => $dc->id,
+        ]);
+        ImsExternalDocument::create([
+            'year_of_issue' => 2023,
+            'doc_title' => 'Ext Doc 3',
+            'source' => $srcIso,
+            'status' => 'Aktif',
+            'created_by' => $dc->id,
+            'updated_by' => $dc->id,
+        ]);
+
+        $extData = $this->actingAs($dc)->getJson(route('ims.document-control.mlod.data', [
+            'tab' => 'external',
+            'source' => "{$srcIso},{$srcBpom}",
+            'year' => '2024,2025',
+        ]));
+        $extData->assertOk();
+        $this->assertCount(2, $extData->json('data'));
+
+        $extExport = $this->actingAs($dc)->get(route('ims.document-control.mlod.external.export', [
+            'source' => $srcIso,
+            'year' => '2024',
+        ]));
+        $extExport->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $extExport->headers->get('Content-Type'));
+
+        $arcSrcA = 'ARC_A_' . uniqid();
+        $arcSrcB = 'ARC_B_' . uniqid();
+
+        ImsArchiveDocument::create([
+            'year' => 2021,
+            'doc_title' => 'Arc Doc 1',
+            'source' => $arcSrcA,
+            'status' => 'Tersimpan',
+            'created_by' => $dc->id,
+            'updated_by' => $dc->id,
+        ]);
+        ImsArchiveDocument::create([
+            'year' => 2022,
+            'doc_title' => 'Arc Doc 2',
+            'source' => $arcSrcB,
+            'status' => 'Tersimpan',
+            'created_by' => $dc->id,
+            'updated_by' => $dc->id,
+        ]);
+
+        $arcData = $this->actingAs($dc)->getJson(route('ims.document-control.mlod.data', [
+            'tab' => 'archive',
+            'source' => "{$arcSrcA},{$arcSrcB}",
+            'year' => '2021',
+        ]));
+        $arcData->assertOk();
+        $this->assertCount(1, $arcData->json('data'));
+        $this->assertSame($arcSrcA, $arcData->json('data.0.source'));
+
+        $arcExport = $this->actingAs($dc)->get(route('ims.document-control.mlod.archive.export', [
+            'source' => $arcSrcA,
+            'year' => '2021',
+        ]));
+        $arcExport->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $arcExport->headers->get('Content-Type'));
     }
 }

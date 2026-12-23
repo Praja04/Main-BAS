@@ -9,7 +9,7 @@
             margin: 14mm 12mm;
         }
         body {
-            font-family: DejaVu Sans, Arial, sans-serif;
+            font-family: Helvetica, Arial, sans-serif;
             font-size: 9.5px;
             color: #1f2937;
             line-height: 1.4;
@@ -51,9 +51,6 @@
             font-size: 9px;
             text-transform: uppercase;
         }
-        .data-table tr:nth-child(even) td {
-            background-color: #f9fafb;
-        }
         .footer-note {
             margin-top: 10px;
             font-size: 8.5px;
@@ -83,6 +80,15 @@
             <td style="width: 28%; font-size: 8.5px; color: #4b5563;">
                 <div><strong>Total Dokumen:</strong> {{ $rows->count() }}</div>
                 <div><strong>Tanggal Cetak:</strong> {{ now()->format('d M Y H:i') }}</div>
+                @if (!empty($status))
+                    <div><strong>Filter Status:</strong> {{ $status }}</div>
+                @endif
+                @if (!empty($source))
+                    <div><strong>Filter Source:</strong> {{ $source }}</div>
+                @endif
+                @if (!empty($year))
+                    <div><strong>Filter Year:</strong> {{ $year }}</div>
+                @endif
             </td>
         </tr>
     </table>

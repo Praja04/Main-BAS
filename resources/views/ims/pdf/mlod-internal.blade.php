@@ -100,6 +100,9 @@
                 @if (!empty($dept))
                     <div><strong>Filter Dept:</strong> {{ $dept }}</div>
                 @endif
+                @if (!empty($div))
+                    <div><strong>Filter Divisi:</strong> {{ $div }}</div>
+                @endif
             </td>
         </tr>
     </table>

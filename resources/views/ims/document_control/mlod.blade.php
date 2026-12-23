@@ -83,86 +83,148 @@
         </div>
 
         <div
-            class="mb-5 flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs lg:flex-row lg:items-center lg:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="flex flex-wrap items-center gap-2.5">
+            class="mb-4 flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs xl:flex-row xl:flex-nowrap xl:items-center xl:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 xl:flex-nowrap">
                 <input type="text" id="internalSearch" placeholder="Cari Doc. Number / Title / Dept / PIC..."
-                    class="w-full sm:w-64 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    class="w-full sm:w-44 xl:w-48 min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                 <select id="internalStatusFilter"
-                    class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    class="w-28 shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                     <option value="">Semua Status</option>
                     <option value="Aktif">Aktif</option>
                     <option value="Tidak Aktif">Tidak Aktif</option>
                 </select>
-                <select id="internalDeptFilter"
-                    class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-                    <option value="">Semua Dept</option>
-                    @foreach ($internalDepts as $deptOpt)
-                        <option value="{{ $deptOpt }}" @selected(($deptFilter ?? '') === $deptOpt)>{{ $deptOpt }}</option>
-                    @endforeach
-                </select>
-                <button type="button" onclick="reloadMlodTable('internal', false)"
-                    class="rounded-xl border border-gray-200 px-3.5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 cursor-pointer">
-                    Refresh
+
+                <!-- Multiselect Dept Dropdown -->
+                <div class="relative shrink-0" id="internalDeptDropdown">
+                    <button type="button" id="internalDeptToggle"
+                        class="inline-flex w-32 items-center justify-between gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 hover:bg-gray-50 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
+                        <span id="internalDeptLabel" class="truncate">Semua Dept</span>
+                        <x-heroicon-o-chevron-down class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                    </button>
+                    <div id="internalDeptMenu"
+                        class="absolute left-0 z-30 mt-1.5 hidden w-56 rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                        <div
+                            class="mb-1.5 flex items-center justify-between border-b border-gray-100 pb-1.5 px-1 dark:border-gray-800">
+                            <button type="button" onclick="setAllInternalFilter('dept', true)"
+                                class="text-[11px] font-semibold text-brand-600 hover:underline cursor-pointer">Pilih
+                                Semua</button>
+                            <button type="button" onclick="setAllInternalFilter('dept', false)"
+                                class="text-[11px] font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 cursor-pointer">Reset</button>
+                        </div>
+                        <div class="custom-scrollbar max-h-48 space-y-0.5 overflow-y-auto">
+                            @foreach ($internalDepts as $deptOpt)
+                                <label
+                                    class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                    <input type="checkbox" value="{{ $deptOpt }}"
+                                        class="internal-dept-cb h-3.5 w-3.5 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                                        @checked(in_array(strtolower($deptOpt), array_map('strtolower', $deptFilters ?? []), true))>
+                                    <span class="truncate">{{ $deptOpt }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Multiselect Divisi Dropdown -->
+                <div class="relative shrink-0" id="internalDivDropdown">
+                    <button type="button" id="internalDivToggle"
+                        class="inline-flex w-32 items-center justify-between gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 hover:bg-gray-50 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
+                        <span id="internalDivLabel" class="truncate">Semua Divisi</span>
+                        <x-heroicon-o-chevron-down class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                    </button>
+                    <div id="internalDivMenu"
+                        class="absolute left-0 z-30 mt-1.5 hidden w-56 rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                        <div
+                            class="mb-1.5 flex items-center justify-between border-b border-gray-100 pb-1.5 px-1 dark:border-gray-800">
+                            <button type="button" onclick="setAllInternalFilter('div', true)"
+                                class="text-[11px] font-semibold text-brand-600 hover:underline cursor-pointer">Pilih
+                                Semua</button>
+                            <button type="button" onclick="setAllInternalFilter('div', false)"
+                                class="text-[11px] font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 cursor-pointer">Reset</button>
+                        </div>
+                        <div class="custom-scrollbar max-h-48 space-y-0.5 overflow-y-auto">
+                            @foreach ($internalDivs as $divOpt)
+                                <label
+                                    class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                    <input type="checkbox" value="{{ $divOpt }}"
+                                        class="internal-div-cb h-3.5 w-3.5 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                                        @checked(in_array(strtolower($divOpt), array_map('strtolower', $divFilters ?? []), true))>
+                                    <span class="truncate">{{ $divOpt }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+                <button type="button" onclick="reloadMlodTable('internal', false)" title="Refresh Data"
+                    class="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer">
+                    <x-heroicon-o-arrow-path class="h-4 w-4" />
                 </button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center justify-end shrink-0">
                 @if ($canManageMlod)
-                    <button type="button" onclick="openInternalModal('create')"
-                        class="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">
-                        <x-heroicon-o-plus class="h-4 w-4" />
-                        Add Row
-                    </button>
-                    <button type="button" onclick="openImportModal('internal')"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        <x-heroicon-o-table-cells class="h-4 w-4" />
-                        Import Excel/CSV
-                    </button>
-                    <button type="button" onclick="openBulkUploadModal('internal')"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
-                        Upload PDF / ZIP
-                    </button>
-                    @if (Auth::user()?->role === 'admin')
-                        <button type="button" onclick="syncMlodInternalOrg()"
-                            class="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">
-                            <x-heroicon-o-arrow-path class="h-4 w-4" />
-                            Sync Dept
+                    <div class="relative mlod-action-dropdown">
+                        <button type="button" data-action-toggle="internalActionMenu"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600 cursor-pointer">
+                            <x-heroicon-o-ellipsis-vertical class="h-4 w-4" />
+                            <span>Actions</span>
+                            <x-heroicon-o-chevron-down class="h-3.5 w-3.5 opacity-80" />
                         </button>
-                    @endif
-                    <a id="exportInternalBtn" href="{{ route('ims.document-control.mlod.internal.export') }}"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                        <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
-                        Export PDF
-                    </a>
+                        <div id="internalActionMenu"
+                            class="mlod-action-menu absolute right-0 z-30 mt-1.5 hidden w-52 rounded-xl border border-gray-200 bg-white py-1.5 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                            <button type="button" onclick="openInternalModal('create')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-plus class="h-4 w-4 text-brand-500" />
+                                Add Row
+                            </button>
+                            <button type="button" onclick="openImportModal('internal')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-table-cells class="h-4 w-4 text-brand-500" />
+                                Import Excel / CSV
+                            </button>
+                            <button type="button" onclick="openBulkUploadModal('internal')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-archive-box-arrow-down class="h-4 w-4 text-brand-500" />
+                                Upload PDF / ZIP
+                            </button>
+                            <div class="my-1 border-t border-gray-100 dark:border-gray-800"></div>
+                            @if (Auth::user()?->role === 'admin')
+                                <button type="button" onclick="syncMlodInternalOrg()"
+                                    class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10 cursor-pointer">
+                                    <x-heroicon-o-arrow-path class="h-4 w-4 text-amber-600" />
+                                    Sync Dept
+                                </button>
+                            @endif
+                            <a id="exportInternalBtn" href="{{ route('ims.document-control.mlod.internal.export') }}"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800">
+                                <x-heroicon-o-arrow-down-tray class="h-4 w-4 text-gray-500" />
+                                Export PDF
+                            </a>
+                        </div>
+                    </div>
                 @endif
             </div>
         </div>
 
         <div
-            class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="overflow-x-auto">
-                <table id="internalTable" class="w-full text-left text-sm">
+            class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="overflow-x-auto lg:overflow-x-visible">
+                <table id="internalTable" class="w-full table-fixed text-left text-xs">
                     <thead
-                        class="bg-gray-50 text-xs font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
+                        class="bg-gray-50 text-[11px] font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
                         <tr>
-                            <th class="px-3 py-3">No</th>
-                            <th class="px-3 py-3">Doc. Number</th>
-                            <th class="px-3 py-3">Doc. Title</th>
-                            <th class="px-3 py-3">Type of Doc</th>
-                            <th class="px-3 py-3">Dept</th>
-                            <th class="px-3 py-3">Div</th>
-                            <th class="px-3 py-3">Versi</th>
-                            <th class="px-3 py-3">Issue Date</th>
-                            <th class="px-3 py-3">Revision Date</th>
-                            <th class="px-3 py-3">Usage Status</th>
-                            <th class="px-3 py-3">PIC</th>
-                            <th class="px-3 py-3 text-center">Document</th>
+                            <th class="w-[4%] px-2 py-2.5">No</th>
+                            <th class="px-3 py-2.5">Dokumen</th>
+                            <th class="px-3 py-2.5">Dept / Divisi</th>
+                            <th class="px-3 py-2.5">Versi &amp; Tanggal</th>
+                            <th class="px-3 py-2.5">PIC</th>
+                            <th class="px-3 py-2.5">Status</th>
+                            <th class="w-[15%] px-2 py-2.5 text-center">Action</th>
                         </tr>
                     </thead>
                     <tbody id="internalTableBody" class="divide-y divide-gray-100 dark:divide-gray-800">
                         <tr>
-                            <td colspan="12" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data MLOD
+                            <td colspan="7" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data MLOD
                                 Internal...</td>
                         </tr>
                     </tbody>
@@ -177,71 +239,144 @@
     <!-- ================= TAB 2: MLOD EXTERNAL ================= -->
     <div id="tabPanelExternal" class="mlod-tab-panel {{ $tab === 'external' ? '' : 'hidden' }}">
         <div
-            class="mb-5 flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs lg:flex-row lg:items-center lg:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="flex flex-wrap items-center gap-2.5">
+            class="mb-4 flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs xl:flex-row xl:flex-nowrap xl:items-center xl:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 xl:flex-nowrap">
                 <input type="text" id="externalSearch" placeholder="Cari Doc. Title / Source / Year..."
-                    class="w-full sm:w-64 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    class="w-full sm:w-52 xl:w-64 min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                 <select id="externalStatusFilter"
-                    class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    class="w-28 shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                     <option value="">Semua Status</option>
                     <option value="Aktif">Aktif</option>
                     <option value="Tidak Aktif">Tidak Aktif</option>
                 </select>
-                <button type="button" onclick="reloadMlodTable('external', false)"
-                    class="rounded-xl border border-gray-200 px-3.5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 cursor-pointer">
-                    Refresh
+
+                <!-- Multiselect Source Dropdown (External) -->
+                <div class="relative shrink-0 mlod-multi-dropdown" data-multi-key="externalSource">
+                    <button type="button" data-multi-toggle="externalSourceMenu"
+                        class="inline-flex w-32 items-center justify-between gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 hover:bg-gray-50 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
+                        <span id="externalSourceLabel" class="truncate">Semua Source</span>
+                        <x-heroicon-o-chevron-down class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                    </button>
+                    <div id="externalSourceMenu"
+                        class="mlod-multi-menu absolute left-0 z-30 mt-1.5 hidden w-56 rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                        <div
+                            class="mb-1.5 flex items-center justify-between border-b border-gray-100 pb-1.5 px-1 dark:border-gray-800">
+                            <button type="button" onclick="setAllMultiFilter('externalSource', true)"
+                                class="text-[11px] font-semibold text-brand-600 hover:underline cursor-pointer">Pilih
+                                Semua</button>
+                            <button type="button" onclick="setAllMultiFilter('externalSource', false)"
+                                class="text-[11px] font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 cursor-pointer">Reset</button>
+                        </div>
+                        <div class="custom-scrollbar max-h-48 space-y-0.5 overflow-y-auto">
+                            @foreach ($externalSources as $srcOpt)
+                                <label
+                                    class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                    <input type="checkbox" value="{{ $srcOpt }}"
+                                        class="external-source-cb h-3.5 w-3.5 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                                        @checked(($tab ?? '') === 'external' && in_array(strtolower($srcOpt), array_map('strtolower', $sourceFilters ?? []), true))>
+                                    <span class="truncate">{{ $srcOpt }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Multiselect Year Dropdown (External) -->
+                <div class="relative shrink-0 mlod-multi-dropdown" data-multi-key="externalYear">
+                    <button type="button" data-multi-toggle="externalYearMenu"
+                        class="inline-flex w-28 items-center justify-between gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 hover:bg-gray-50 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
+                        <span id="externalYearLabel" class="truncate">Semua Year</span>
+                        <x-heroicon-o-chevron-down class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                    </button>
+                    <div id="externalYearMenu"
+                        class="mlod-multi-menu absolute left-0 z-30 mt-1.5 hidden w-44 rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                        <div
+                            class="mb-1.5 flex items-center justify-between border-b border-gray-100 pb-1.5 px-1 dark:border-gray-800">
+                            <button type="button" onclick="setAllMultiFilter('externalYear', true)"
+                                class="text-[11px] font-semibold text-brand-600 hover:underline cursor-pointer">Pilih
+                                Semua</button>
+                            <button type="button" onclick="setAllMultiFilter('externalYear', false)"
+                                class="text-[11px] font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 cursor-pointer">Reset</button>
+                        </div>
+                        <div class="custom-scrollbar max-h-48 space-y-0.5 overflow-y-auto">
+                            @foreach ($externalYears as $yrOpt)
+                                <label
+                                    class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                    <input type="checkbox" value="{{ $yrOpt }}"
+                                        class="external-year-cb h-3.5 w-3.5 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                                        @checked(($tab ?? '') === 'external' && in_array((string) $yrOpt, $yearFilters ?? [], true))>
+                                    <span class="truncate">{{ $yrOpt }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+                <button type="button" onclick="reloadMlodTable('external', false)" title="Refresh Data"
+                    class="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer">
+                    <x-heroicon-o-arrow-path class="h-4 w-4" />
                 </button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center justify-end shrink-0">
                 @if ($canManageMlod)
-                    <button type="button" onclick="openExternalModal('create')"
-                        class="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">
-                        <x-heroicon-o-plus class="h-4 w-4" />
-                        Add Row
-                    </button>
-                    <button type="button" onclick="openImportModal('external')"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        <x-heroicon-o-table-cells class="h-4 w-4" />
-                        Import Excel/CSV
-                    </button>
-                    <button type="button" onclick="openBulkUploadModal('external')"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
-                        Upload File / ZIP
-                    </button>
-                    <button type="button" onclick="openUploadModal('external')"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
-                        <x-heroicon-o-arrow-up-tray class="h-4 w-4" />
-                        Upload 1 Row
-                    </button>
-                    <a id="exportExternalBtn" href="{{ route('ims.document-control.mlod.external.export') }}"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                        <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
-                        Export PDF
-                    </a>
+                    <div class="relative mlod-action-dropdown">
+                        <button type="button" data-action-toggle="externalActionMenu"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600 cursor-pointer">
+                            <x-heroicon-o-ellipsis-vertical class="h-4 w-4" />
+                            <span>Actions</span>
+                            <x-heroicon-o-chevron-down class="h-3.5 w-3.5 opacity-80" />
+                        </button>
+                        <div id="externalActionMenu"
+                            class="mlod-action-menu absolute right-0 z-30 mt-1.5 hidden w-52 rounded-xl border border-gray-200 bg-white py-1.5 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                            <button type="button" onclick="openExternalModal('create')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-plus class="h-4 w-4 text-brand-500" />
+                                Add Row
+                            </button>
+                            <button type="button" onclick="openImportModal('external')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-table-cells class="h-4 w-4 text-brand-500" />
+                                Import Excel / CSV
+                            </button>
+                            <button type="button" onclick="openBulkUploadModal('external')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-archive-box-arrow-down class="h-4 w-4 text-brand-500" />
+                                Upload File / ZIP
+                            </button>
+                            <button type="button" onclick="openUploadModal('external')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-arrow-up-tray class="h-4 w-4 text-gray-500" />
+                                Upload 1 Row
+                            </button>
+                            <div class="my-1 border-t border-gray-100 dark:border-gray-800"></div>
+                            <a id="exportExternalBtn" href="{{ route('ims.document-control.mlod.external.export') }}"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800">
+                                <x-heroicon-o-arrow-down-tray class="h-4 w-4 text-gray-500" />
+                                Export PDF
+                            </a>
+                        </div>
+                    </div>
                 @endif
             </div>
         </div>
 
         <div
-            class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="overflow-x-auto">
-                <table id="externalTable" class="w-full text-left text-sm">
+            class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="overflow-x-auto lg:overflow-x-visible">
+                <table id="externalTable" class="w-full table-fixed text-left text-xs">
                     <thead
-                        class="bg-gray-50 text-xs font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
+                        class="bg-gray-50 text-[11px] font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
                         <tr>
-                            <th class="px-4 py-3">No</th>
-                            <th class="px-4 py-3">Year Of Issue</th>
-                            <th class="px-4 py-3">Doc. Title</th>
-                            <th class="px-4 py-3">Source</th>
-                            <th class="px-4 py-3">Status</th>
-                            <th class="px-4 py-3 text-center">Action</th>
+                            <th class="w-[5%] px-3 py-2.5">No</th>
+                            <th class="w-[45%] px-3 py-2.5">Dokumen</th>
+                            <th class="w-[20%] px-3 py-2.5">Source</th>
+                            <th class="w-[14%] px-3 py-2.5">Status</th>
+                            <th class="w-[16%] px-3 py-2.5 text-center">Action</th>
                         </tr>
                     </thead>
                     <tbody id="externalTableBody" class="divide-y divide-gray-100 dark:divide-gray-800">
                         <tr>
-                            <td colspan="6" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data MLOD
+                            <td colspan="5" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data MLOD
                                 External...</td>
                         </tr>
                     </tbody>
@@ -256,72 +391,145 @@
     <!-- ================= TAB 3: ARCHIVE ================= -->
     <div id="tabPanelArchive" class="mlod-tab-panel {{ $tab === 'archive' ? '' : 'hidden' }}">
         <div
-            class="mb-5 flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs lg:flex-row lg:items-center lg:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="flex flex-wrap items-center gap-2.5">
+            class="mb-4 flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs xl:flex-row xl:flex-nowrap xl:items-center xl:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 xl:flex-nowrap">
                 <input type="text" id="archiveSearch" placeholder="Cari Doc. Title / Source / Year..."
-                    class="w-full sm:w-64 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    class="w-full sm:w-52 xl:w-64 min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                 <select id="archiveStatusFilter"
-                    class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    class="w-32 shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                     <option value="">Semua Status</option>
                     <option value="Tersimpan">Tersimpan</option>
                     <option value="Sudah dimusnahkan">Sudah dimusnahkan</option>
                     <option value="Tidak Aktif">Tidak Aktif</option>
                 </select>
-                <button type="button" onclick="reloadMlodTable('archive', false)"
-                    class="rounded-xl border border-gray-200 px-3.5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 cursor-pointer">
-                    Refresh
+
+                <!-- Multiselect Source Dropdown (Archive) -->
+                <div class="relative shrink-0 mlod-multi-dropdown" data-multi-key="archiveSource">
+                    <button type="button" data-multi-toggle="archiveSourceMenu"
+                        class="inline-flex w-32 items-center justify-between gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 hover:bg-gray-50 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
+                        <span id="archiveSourceLabel" class="truncate">Semua Source</span>
+                        <x-heroicon-o-chevron-down class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                    </button>
+                    <div id="archiveSourceMenu"
+                        class="mlod-multi-menu absolute left-0 z-30 mt-1.5 hidden w-56 rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                        <div
+                            class="mb-1.5 flex items-center justify-between border-b border-gray-100 pb-1.5 px-1 dark:border-gray-800">
+                            <button type="button" onclick="setAllMultiFilter('archiveSource', true)"
+                                class="text-[11px] font-semibold text-brand-600 hover:underline cursor-pointer">Pilih
+                                Semua</button>
+                            <button type="button" onclick="setAllMultiFilter('archiveSource', false)"
+                                class="text-[11px] font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 cursor-pointer">Reset</button>
+                        </div>
+                        <div class="custom-scrollbar max-h-48 space-y-0.5 overflow-y-auto">
+                            @foreach ($archiveSources as $srcOpt)
+                                <label
+                                    class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                    <input type="checkbox" value="{{ $srcOpt }}"
+                                        class="archive-source-cb h-3.5 w-3.5 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                                        @checked(($tab ?? '') === 'archive' && in_array(strtolower($srcOpt), array_map('strtolower', $sourceFilters ?? []), true))>
+                                    <span class="truncate">{{ $srcOpt }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Multiselect Year Dropdown (Archive) -->
+                <div class="relative shrink-0 mlod-multi-dropdown" data-multi-key="archiveYear">
+                    <button type="button" data-multi-toggle="archiveYearMenu"
+                        class="inline-flex w-28 items-center justify-between gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 hover:bg-gray-50 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white cursor-pointer">
+                        <span id="archiveYearLabel" class="truncate">Semua Year</span>
+                        <x-heroicon-o-chevron-down class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                    </button>
+                    <div id="archiveYearMenu"
+                        class="mlod-multi-menu absolute left-0 z-30 mt-1.5 hidden w-44 rounded-xl border border-gray-200 bg-white p-2 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                        <div
+                            class="mb-1.5 flex items-center justify-between border-b border-gray-100 pb-1.5 px-1 dark:border-gray-800">
+                            <button type="button" onclick="setAllMultiFilter('archiveYear', true)"
+                                class="text-[11px] font-semibold text-brand-600 hover:underline cursor-pointer">Pilih
+                                Semua</button>
+                            <button type="button" onclick="setAllMultiFilter('archiveYear', false)"
+                                class="text-[11px] font-medium text-gray-500 hover:text-gray-800 dark:text-gray-400 cursor-pointer">Reset</button>
+                        </div>
+                        <div class="custom-scrollbar max-h-48 space-y-0.5 overflow-y-auto">
+                            @foreach ($archiveYears as $yrOpt)
+                                <label
+                                    class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                    <input type="checkbox" value="{{ $yrOpt }}"
+                                        class="archive-year-cb h-3.5 w-3.5 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                                        @checked(($tab ?? '') === 'archive' && in_array((string) $yrOpt, $yearFilters ?? [], true))>
+                                    <span class="truncate">{{ $yrOpt }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+                <button type="button" onclick="reloadMlodTable('archive', false)" title="Refresh Data"
+                    class="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-1.5 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer">
+                    <x-heroicon-o-arrow-path class="h-4 w-4" />
                 </button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center justify-end shrink-0">
                 @if ($canManageMlod)
-                    <button type="button" onclick="openArchiveModal('create')"
-                        class="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">
-                        <x-heroicon-o-plus class="h-4 w-4" />
-                        Add Row
-                    </button>
-                    <button type="button" onclick="openImportModal('archive')"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        <x-heroicon-o-table-cells class="h-4 w-4" />
-                        Import Excel/CSV
-                    </button>
-                    <button type="button" onclick="openBulkUploadModal('archive')"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                        <x-heroicon-o-archive-box-arrow-down class="h-4 w-4" />
-                        Upload File / ZIP
-                    </button>
-                    <button type="button" onclick="openUploadModal('archive')"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
-                        <x-heroicon-o-arrow-up-tray class="h-4 w-4" />
-                        Upload 1 Row
-                    </button>
-                    <a id="exportArchiveBtn" href="{{ route('ims.document-control.mlod.archive.export') }}"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                        <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
-                        Export PDF
-                    </a>
+                    <div class="relative mlod-action-dropdown">
+                        <button type="button" data-action-toggle="archiveActionMenu"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600 cursor-pointer">
+                            <x-heroicon-o-ellipsis-vertical class="h-4 w-4" />
+                            <span>Actions</span>
+                            <x-heroicon-o-chevron-down class="h-3.5 w-3.5 opacity-80" />
+                        </button>
+                        <div id="archiveActionMenu"
+                            class="mlod-action-menu absolute right-0 z-30 mt-1.5 hidden w-52 rounded-xl border border-gray-200 bg-white py-1.5 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                            <button type="button" onclick="openArchiveModal('create')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-plus class="h-4 w-4 text-brand-500" />
+                                Add Row
+                            </button>
+                            <button type="button" onclick="openImportModal('archive')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-table-cells class="h-4 w-4 text-brand-500" />
+                                Import Excel / CSV
+                            </button>
+                            <button type="button" onclick="openBulkUploadModal('archive')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-archive-box-arrow-down class="h-4 w-4 text-brand-500" />
+                                Upload File / ZIP
+                            </button>
+                            <button type="button" onclick="openUploadModal('archive')"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800 cursor-pointer">
+                                <x-heroicon-o-arrow-up-tray class="h-4 w-4 text-gray-500" />
+                                Upload 1 Row
+                            </button>
+                            <div class="my-1 border-t border-gray-100 dark:border-gray-800"></div>
+                            <a id="exportArchiveBtn" href="{{ route('ims.document-control.mlod.archive.export') }}"
+                                class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800">
+                                <x-heroicon-o-arrow-down-tray class="h-4 w-4 text-gray-500" />
+                                Export PDF
+                            </a>
+                        </div>
+                    </div>
                 @endif
             </div>
         </div>
 
         <div
-            class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
-            <div class="overflow-x-auto">
-                <table id="archiveTable" class="w-full text-left text-sm">
+            class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="overflow-x-auto lg:overflow-x-visible">
+                <table id="archiveTable" class="w-full table-fixed text-left text-xs">
                     <thead
-                        class="bg-gray-50 text-xs font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
+                        class="bg-gray-50 text-[11px] font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
                         <tr>
-                            <th class="px-4 py-3">No</th>
-                            <th class="px-4 py-3">Year</th>
-                            <th class="px-4 py-3">Doc. Title / Name</th>
-                            <th class="px-4 py-3">Source</th>
-                            <th class="px-4 py-3">Status</th>
-                            <th class="px-4 py-3 text-center">Action</th>
+                            <th class="w-[5%] px-3 py-2.5">No</th>
+                            <th class="w-[45%] px-3 py-2.5">Dokumen</th>
+                            <th class="w-[20%] px-3 py-2.5">Source</th>
+                            <th class="w-[14%] px-3 py-2.5">Status</th>
+                            <th class="w-[16%] px-3 py-2.5 text-center">Action</th>
                         </tr>
                     </thead>
                     <tbody id="archiveTableBody" class="divide-y divide-gray-100 dark:divide-gray-800">
                         <tr>
-                            <td colspan="6" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data Archive...
+                            <td colspan="5" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data Archive...
                             </td>
                         </tr>
                     </tbody>
@@ -873,7 +1081,8 @@
             if (errors) {
                 const flatErrors = Object.values(errors).flat();
                 if (flatErrors.length > 0) {
-                    htmlMsg += '<div class="mt-3 max-h-56 overflow-y-auto rounded-lg border border-red-200 bg-red-50/70 p-3 text-left text-xs text-red-700">' +
+                    htmlMsg +=
+                        '<div class="mt-3 max-h-56 overflow-y-auto rounded-lg border border-red-200 bg-red-50/70 p-3 text-left text-xs text-red-700">' +
                         '<ul class="list-disc space-y-1 pl-4">' +
                         flatErrors.map(msg => `<li>${escHtml(msg)}</li>`).join('') +
                         '</ul></div>';
@@ -896,19 +1105,21 @@
             const details = Array.isArray(res.details) ? res.details : [];
             if (res.warning || details.length > 0) {
                 const isError = res.status === 'error';
-                const detailsHtml = details.length > 0
-                    ? `<div class="mt-3 max-h-56 overflow-y-auto rounded-lg border ${isError ? 'border-red-200 bg-red-50/70 text-red-700' : 'border-amber-200 bg-amber-50/70 text-amber-800'} p-3 text-left text-xs">` +
-                        '<ul class="list-disc space-y-1 pl-4">' +
-                        details.map(item => `<li>${escHtml(item)}</li>`).join('') +
-                        '</ul></div>'
-                    : '';
+                const detailsHtml = details.length > 0 ?
+                    `<div class="mt-3 max-h-56 overflow-y-auto rounded-lg border ${isError ? 'border-red-200 bg-red-50/70 text-red-700' : 'border-amber-200 bg-amber-50/70 text-amber-800'} p-3 text-left text-xs">` +
+                    '<ul class="list-disc space-y-1 pl-4">' +
+                    details.map(item => `<li>${escHtml(item)}</li>`).join('') +
+                    '</ul></div>' :
+                    '';
 
                 Swal.fire({
                     icon: isError ? 'error' : 'warning',
                     title: isError ? 'Gagal / Tidak Ada Data Valid' : 'Selesai dengan Catatan',
                     width: 600,
                     html: `<p class="mb-2 text-sm text-gray-700">${escHtml(res.message || '')}</p>` +
-                        (res.warning ? `<p class="text-xs font-semibold ${isError ? 'text-red-600' : 'text-amber-700'}">${escHtml(res.warning)}</p>` : '') +
+                        (res.warning ?
+                            `<p class="text-xs font-semibold ${isError ? 'text-red-600' : 'text-amber-700'}">${escHtml(res.warning)}</p>` :
+                            '') +
                         detailsHtml
                 });
             } else {
@@ -981,10 +1192,19 @@
             const end = Math.min(start + MLOD_PER_PAGE, total);
             const pageRows = filtered.slice(start, end);
 
-            const colspan = tab === 'internal' ? 12 : 6;
+            const colspan = tab === 'internal' ? 7 : 5;
             const emptyMsg = tab === 'internal' ?
                 'Belum ada data di MLOD Internal.' :
                 (tab === 'external' ? 'Belum ada dokumen di MLOD External.' : 'Belum ada data di Archive.');
+
+            const iconDownload =
+                `<svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>`;
+            const iconHistory =
+                `<svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>`;
+            const iconEdit =
+                `<svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10"/></svg>`;
+            const iconDelete =
+                `<svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"/></svg>`;
 
             const $tbody = $(`#${tab}TableBody`);
             if (pageRows.length === 0) {
@@ -998,30 +1218,37 @@
                         'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' :
                         'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400';
                     const fileBtns = row.has_file ?
-                        `<a href="${escHtml(row.view_url)}" target="_blank" class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">View</a>
-                       <a href="${escHtml(row.download_url)}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Download</a>` :
-                        `<span class="text-xs text-gray-400">No file</span>`;
+                        `<a href="${escHtml(row.view_url)}" target="_blank" title="Buka / Unduh PDF" aria-label="Buka / Unduh PDF" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">${iconDownload}</a>` :
+                        `<span class="px-1 text-[11px] text-gray-400" title="Belum ada file">-</span>`;
                     const historyCount = Number(row.history_count || 0);
+                    const historyTitle = `Riwayat Dokumen${historyCount > 0 ? ` (${historyCount})` : ''}`;
                     const historyBtn =
-                        `<button type="button" onclick="openHistoryModal(${row.id})" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 cursor-pointer">History${historyCount > 0 ? ` (${historyCount})` : ''}</button>`;
+                        `<button type="button" onclick="openHistoryModal(${row.id})" title="${historyTitle}" aria-label="${historyTitle}" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 cursor-pointer">${iconHistory}</button>`;
 
                     return `
                     <tr class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
-                        <td class="px-3 py-3 text-gray-500 dark:text-gray-400">${start + idx + 1}</td>
-                        <td class="px-3 py-3 font-semibold text-gray-900 dark:text-white whitespace-nowrap">${escHtml(row.doc_number)}</td>
-                        <td class="px-3 py-3 text-gray-800 dark:text-gray-200">${escHtml(row.doc_title)}</td>
-                        <td class="px-3 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">${escHtml(row.type_of_doc)}</td>
-                        <td class="px-3 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">${escHtml(row.dept || '-')}</td>
-                        <td class="px-3 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">${escHtml(row.div || '-')}</td>
-                        <td class="px-3 py-3 text-center font-medium text-gray-800 dark:text-gray-200">${escHtml(row.revision_number)}</td>
-                        <td class="px-3 py-3 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">${escHtml(row.issue_date_formatted)}</td>
-                        <td class="px-3 py-3 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">${escHtml(row.revision_date_formatted)}</td>
-                        <td class="px-3 py-3 whitespace-nowrap"><span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
-                        <td class="px-3 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">${escHtml(row.pic || '-')}</td>
-                        <td class="px-3 py-3 text-center whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5">${fileBtns}${historyBtn}${canManageMlod ? `
-                                    <button type="button" onclick="openInternalModal('edit', ${row.id})" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">Edit</button>
-                                    <button type="button" onclick="deleteMlodRow('internal', ${row.id})" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">Delete</button>` : ''}
+                        <td class="px-2 py-2.5 text-gray-500 dark:text-gray-400">${start + idx + 1}</td>
+                        <td class="px-3 py-2.5 break-words">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="font-semibold text-gray-900 dark:text-white">${escHtml(row.doc_number)}</span>
+                                <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">${escHtml(row.type_of_doc)}</span>
+                            </div>
+                            <div class="mt-0.5 text-xs text-gray-600 dark:text-gray-300">${escHtml(row.doc_title)}</div>
+                        </td>
+                        <td class="px-3 py-2.5 break-words">
+                            <div class="font-medium text-gray-800 dark:text-gray-200">${escHtml(row.dept || '-')}</div>
+                            <div class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">${escHtml(row.div || '-')}</div>
+                        </td>
+                        <td class="px-3 py-2.5">
+                            <div class="text-xs font-medium text-gray-800 dark:text-gray-200">Rev. ${escHtml(row.revision_number)} &bull; <span class="font-normal text-gray-600 dark:text-gray-400">${escHtml(row.issue_date_formatted)}</span></div>
+                            <div class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">Rev Date: ${escHtml(row.revision_date_formatted)}</div>
+                        </td>
+                        <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300 break-words">${escHtml(row.pic || '-')}</td>
+                        <td class="px-3 py-2.5"><span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
+                        <td class="px-2 py-2.5 text-center">
+                            <div class="inline-flex items-center justify-center gap-1">${fileBtns}${historyBtn}${canManageMlod ? `
+                                                <button type="button" onclick="openInternalModal('edit', ${row.id})" title="Edit Data" aria-label="Edit Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">${iconEdit}</button>
+                                                <button type="button" onclick="deleteMlodRow('internal', ${row.id})" title="Hapus Data" aria-label="Hapus Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">${iconDelete}</button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -1032,20 +1259,24 @@
                         'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' :
                         'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400';
                     const dl = row.has_file ?
-                        `<a href="${escHtml(row.download_url)}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Download</a>` :
-                        (!canManageMlod ? '<span class="text-xs text-gray-400">No file</span>' : '');
+                        `<a href="${escHtml(row.download_url)}" target="_blank" title="Buka / Unduh Dokumen" aria-label="Buka / Unduh Dokumen" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">${iconDownload}</a>` :
+                        (!canManageMlod ?
+                            '<span class="px-1 text-[11px] text-gray-400" title="Belum ada file">-</span>' : ''
+                        );
 
                     return `
                     <tr class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
-                        <td class="px-4 py-3 text-gray-500 dark:text-gray-400">${start + idx + 1}</td>
-                        <td class="px-4 py-3 font-semibold text-gray-900 dark:text-white whitespace-nowrap">${escHtml(row.year_of_issue)}</td>
-                        <td class="px-4 py-3 text-gray-800 dark:text-gray-200">${escHtml(row.doc_title)}</td>
-                        <td class="px-4 py-3 text-gray-700 dark:text-gray-300">${escHtml(row.source)}</td>
-                        <td class="px-4 py-3 whitespace-nowrap"><span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
-                        <td class="px-4 py-3 text-center whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5">${dl}${canManageMlod ? `
-                                    <button type="button" onclick="openExternalModal('edit', ${row.id})" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">Edit</button>
-                                    <button type="button" onclick="deleteMlodRow('external', ${row.id})" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">Delete</button>` : ''}
+                        <td class="px-3 py-2.5 text-gray-500 dark:text-gray-400">${start + idx + 1}</td>
+                        <td class="px-3 py-2.5 break-words">
+                            <div class="font-medium text-gray-900 dark:text-white">${escHtml(row.doc_title)}</div>
+                            <div class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">Tahun Terbit: ${escHtml(row.year_of_issue)}</div>
+                        </td>
+                        <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300 break-words">${escHtml(row.source)}</td>
+                        <td class="px-3 py-2.5"><span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
+                        <td class="px-3 py-2.5 text-center">
+                            <div class="inline-flex items-center justify-center gap-1">${dl}${canManageMlod ? `
+                                                <button type="button" onclick="openExternalModal('edit', ${row.id})" title="Edit Data" aria-label="Edit Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">${iconEdit}</button>
+                                                <button type="button" onclick="deleteMlodRow('external', ${row.id})" title="Hapus Data" aria-label="Hapus Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">${iconDelete}</button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -1059,20 +1290,24 @@
                         'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400';
 
                     const dl = row.has_file ?
-                        `<a href="${escHtml(row.download_url)}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Download</a>` :
-                        (!canManageMlod ? '<span class="text-xs text-gray-400">No file</span>' : '');
+                        `<a href="${escHtml(row.download_url)}" target="_blank" title="Buka / Unduh Dokumen" aria-label="Buka / Unduh Dokumen" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">${iconDownload}</a>` :
+                        (!canManageMlod ?
+                            '<span class="px-1 text-[11px] text-gray-400" title="Belum ada file">-</span>' : ''
+                        );
 
                     return `
                     <tr class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
-                        <td class="px-4 py-3 text-gray-500 dark:text-gray-400">${start + idx + 1}</td>
-                        <td class="px-4 py-3 font-semibold text-gray-900 dark:text-white whitespace-nowrap">${escHtml(row.year)}</td>
-                        <td class="px-4 py-3 text-gray-800 dark:text-gray-200">${escHtml(row.doc_title)}</td>
-                        <td class="px-4 py-3 text-gray-700 dark:text-gray-300">${escHtml(row.source)}</td>
-                        <td class="px-4 py-3 whitespace-nowrap"><span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
-                        <td class="px-4 py-3 text-center whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5">${dl}${canManageMlod ? `
-                                    <button type="button" onclick="openArchiveModal('edit', ${row.id})" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">Edit</button>
-                                    <button type="button" onclick="deleteMlodRow('archive', ${row.id})" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">Delete</button>` : ''}
+                        <td class="px-3 py-2.5 text-gray-500 dark:text-gray-400">${start + idx + 1}</td>
+                        <td class="px-3 py-2.5 break-words">
+                            <div class="font-medium text-gray-900 dark:text-white">${escHtml(row.doc_title)}</div>
+                            <div class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">Tahun: ${escHtml(row.year)}</div>
+                        </td>
+                        <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300 break-words">${escHtml(row.source)}</td>
+                        <td class="px-3 py-2.5"><span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
+                        <td class="px-3 py-2.5 text-center">
+                            <div class="inline-flex items-center justify-center gap-1">${dl}${canManageMlod ? `
+                                                <button type="button" onclick="openArchiveModal('edit', ${row.id})" title="Edit Data" aria-label="Edit Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">${iconEdit}</button>
+                                                <button type="button" onclick="deleteMlodRow('archive', ${row.id})" title="Hapus Data" aria-label="Hapus Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">${iconDelete}</button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -1082,9 +1317,89 @@
             renderMlodPagination(tab, state.page, totalPages, total, start, end);
         }
 
+        const mlodMultiFilterConfig = {
+            dept: {
+                tab: 'internal',
+                cb: '.internal-dept-cb',
+                label: '#internalDeptLabel',
+                allText: 'Semua Dept',
+                plural: 'Dept'
+            },
+            div: {
+                tab: 'internal',
+                cb: '.internal-div-cb',
+                label: '#internalDivLabel',
+                allText: 'Semua Divisi',
+                plural: 'Divisi'
+            },
+            externalSource: {
+                tab: 'external',
+                cb: '.external-source-cb',
+                label: '#externalSourceLabel',
+                allText: 'Semua Source',
+                plural: 'Source'
+            },
+            externalYear: {
+                tab: 'external',
+                cb: '.external-year-cb',
+                label: '#externalYearLabel',
+                allText: 'Semua Year',
+                plural: 'Year'
+            },
+            archiveSource: {
+                tab: 'archive',
+                cb: '.archive-source-cb',
+                label: '#archiveSourceLabel',
+                allText: 'Semua Source',
+                plural: 'Source'
+            },
+            archiveYear: {
+                tab: 'archive',
+                cb: '.archive-year-cb',
+                label: '#archiveYearLabel',
+                allText: 'Semua Year',
+                plural: 'Year'
+            },
+        };
+
+        function getSelectedFilterValues(key) {
+            const cfg = mlodMultiFilterConfig[key];
+            if (!cfg) return [];
+            return $(`${cfg.cb}:checked`).map(function() {
+                return $(this).val();
+            }).get();
+        }
+
+        function updateMultiSelectLabel(key) {
+            const cfg = mlodMultiFilterConfig[key];
+            if (!cfg) return;
+            const selected = getSelectedFilterValues(key);
+            const $label = $(cfg.label);
+            if (selected.length === 0) {
+                $label.text(cfg.allText);
+            } else if (selected.length === 1) {
+                $label.text(selected[0]);
+            } else {
+                $label.text(`${selected.length} ${cfg.plural}`);
+            }
+        }
+
+        function setAllInternalFilter(type, checked) {
+            setAllMultiFilter(type, checked);
+        }
+
+        function setAllMultiFilter(key, checked) {
+            const cfg = mlodMultiFilterConfig[key];
+            if (!cfg) return;
+            $(cfg.cb).prop('checked', checked);
+            updateMultiSelectLabel(key);
+            syncExportUrl(cfg.tab);
+            reloadMlodTable(cfg.tab, true);
+        }
+
         function reloadMlodTable(tab, resetPage = false) {
             if (resetPage) mlodState[tab].page = 1;
-            const colspan = tab === 'internal' ? 12 : 6;
+            const colspan = tab === 'internal' ? 7 : 5;
             $(`#${tab}TableBody`).html(
                 `<tr><td colspan="${colspan}" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data...</td></tr>`
             );
@@ -1093,7 +1408,20 @@
                 status: $(`#${tab}StatusFilter`).val()
             };
             if (tab === 'internal') {
-                queryParams.dept = $('#internalDeptFilter').val();
+                const depts = getSelectedFilterValues('dept');
+                const divs = getSelectedFilterValues('div');
+                if (depts.length > 0) queryParams.dept = depts.join(',');
+                if (divs.length > 0) queryParams.div = divs.join(',');
+            } else if (tab === 'external') {
+                const sources = getSelectedFilterValues('externalSource');
+                const years = getSelectedFilterValues('externalYear');
+                if (sources.length > 0) queryParams.source = sources.join(',');
+                if (years.length > 0) queryParams.year = years.join(',');
+            } else {
+                const sources = getSelectedFilterValues('archiveSource');
+                const years = getSelectedFilterValues('archiveYear');
+                if (sources.length > 0) queryParams.source = sources.join(',');
+                if (years.length > 0) queryParams.year = years.join(',');
             }
 
             $.get(`${mlodRoutes.dataBase}/${tab}`, queryParams).done(function(res) {
@@ -1144,8 +1472,20 @@
             if (st) params.set('status', st);
             if (kw) params.set('search', kw);
             if (tab === 'internal') {
-                const dp = ($('#internalDeptFilter').val() || '').trim();
-                if (dp) params.set('dept', dp);
+                const depts = getSelectedFilterValues('dept');
+                const divs = getSelectedFilterValues('div');
+                if (depts.length > 0) params.set('dept', depts.join(','));
+                if (divs.length > 0) params.set('div', divs.join(','));
+            } else if (tab === 'external') {
+                const sources = getSelectedFilterValues('externalSource');
+                const years = getSelectedFilterValues('externalYear');
+                if (sources.length > 0) params.set('source', sources.join(','));
+                if (years.length > 0) params.set('year', years.join(','));
+            } else {
+                const sources = getSelectedFilterValues('archiveSource');
+                const years = getSelectedFilterValues('archiveYear');
+                if (sources.length > 0) params.set('source', sources.join(','));
+                if (years.length > 0) params.set('year', years.join(','));
             }
             const qs = params.toString();
 
@@ -1218,7 +1558,7 @@
             $('#historyModalBadge').text(`Versi Aktif: Rev. ${row.revision_number ?? 0}`).removeClass('hidden');
             $('#historyModalMeta').text(
                 `${row.doc_title || '-'} • Issue Date: ${row.issue_date_formatted || '-'} • Status: ${row.status || '-'}`
-                );
+            );
             $('#historyTimelineBody').html(
                 '<div class="py-10 text-center text-sm text-gray-400">Memuat riwayat dokumen...</div>');
             openModal('historyModal');
@@ -1231,12 +1571,12 @@
                 $('#historyModalBadge').text(`Versi Aktif: Rev. ${doc.revision_number ?? 0}`).removeClass('hidden');
                 $('#historyModalMeta').text(
                     `${doc.doc_title || '-'} • Issue Date: ${doc.issue_date_formatted || '-'} • Status: ${doc.status || '-'}`
-                    );
+                );
 
                 if (!items.length) {
                     $('#historyTimelineBody').html(
                         '<div class="py-10 text-center text-sm text-gray-400">Belum ada riwayat perubahan untuk dokumen ini.</div>'
-                        );
+                    );
                     return;
                 }
 
@@ -1267,8 +1607,7 @@
                         '';
 
                     const fileActionsHtml = entry.has_file ?
-                        `<a href="${escHtml(entry.view_url)}" target="_blank" class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">View PDF</a>
-                         <a href="${escHtml(entry.download_url)}" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Download</a>` :
+                        `<a href="${escHtml(entry.view_url)}" target="_blank" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Download</a>` :
                         '';
 
                     return `
@@ -1295,11 +1634,11 @@
                             ${changesHtml}
 
                             ${(rfdLinkHtml || fileActionsHtml) ? `
-                                    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5 dark:border-gray-800">
-                                        ${fileActionsHtml}
-                                        ${rfdLinkHtml}
-                                        ${entry.original_file_name ? `<span class="ml-auto truncate text-[11px] text-gray-400">${escHtml(entry.original_file_name)}</span>` : ''}
-                                    </div>` : ''}
+                                                <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5 dark:border-gray-800">
+                                                    ${fileActionsHtml}
+                                                    ${rfdLinkHtml}
+                                                    ${entry.original_file_name ? `<span class="ml-auto truncate text-[11px] text-gray-400">${escHtml(entry.original_file_name)}</span>` : ''}
+                                                </div>` : ''}
                         </div>`;
                 }).join('');
 
@@ -1517,7 +1856,8 @@
                             url: mlodRoutes.internalSyncOrg,
                             method: 'POST',
                             headers: {
-                                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || '{{ csrf_token() }}',
+                                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') ||
+                                    '{{ csrf_token() }}',
                                 'Accept': 'application/json'
                             },
                             success: res => handleAjaxSuccess(res, 'internal', null),
@@ -1598,9 +1938,58 @@
                 syncExportUrl('internal');
                 reloadMlodTable('internal', true);
             });
-            $('#internalDeptFilter').on('change', function() {
-                syncExportUrl('internal');
-                reloadMlodTable('internal', true);
+
+            Object.keys(mlodMultiFilterConfig).forEach(updateMultiSelectLabel);
+
+            $('#internalDeptToggle').on('click', function(e) {
+                e.stopPropagation();
+                $('.mlod-action-menu, .mlod-multi-menu').addClass('hidden');
+                $('#internalDivMenu').addClass('hidden');
+                $('#internalDeptMenu').toggleClass('hidden');
+            });
+            $('#internalDivToggle').on('click', function(e) {
+                e.stopPropagation();
+                $('.mlod-action-menu, .mlod-multi-menu').addClass('hidden');
+                $('#internalDeptMenu').addClass('hidden');
+                $('#internalDivMenu').toggleClass('hidden');
+            });
+            $(document).on('click', '[data-multi-toggle]', function(e) {
+                e.stopPropagation();
+                const targetId = $(this).data('multi-toggle');
+                $('.mlod-action-menu, #internalDeptMenu, #internalDivMenu').addClass('hidden');
+                $('.mlod-multi-menu').not(`#${targetId}`).addClass('hidden');
+                $(`#${targetId}`).toggleClass('hidden');
+            });
+            $(document).on('click', '[data-action-toggle]', function(e) {
+                e.stopPropagation();
+                const targetId = $(this).data('action-toggle');
+                $('#internalDeptMenu, #internalDivMenu, .mlod-multi-menu').addClass('hidden');
+                $('.mlod-action-menu').not(`#${targetId}`).addClass('hidden');
+                $(`#${targetId}`).toggleClass('hidden');
+            });
+            $(document).on('click', '.mlod-action-menu button, .mlod-action-menu a', function() {
+                $('.mlod-action-menu').addClass('hidden');
+            });
+            $(document).on('click', function(e) {
+                if (!$(e.target).closest('#internalDeptDropdown').length) {
+                    $('#internalDeptMenu').addClass('hidden');
+                }
+                if (!$(e.target).closest('#internalDivDropdown').length) {
+                    $('#internalDivMenu').addClass('hidden');
+                }
+                if (!$(e.target).closest('.mlod-multi-dropdown').length) {
+                    $('.mlod-multi-menu').addClass('hidden');
+                }
+                if (!$(e.target).closest('.mlod-action-dropdown').length) {
+                    $('.mlod-action-menu').addClass('hidden');
+                }
+            });
+            Object.entries(mlodMultiFilterConfig).forEach(([key, cfg]) => {
+                $(document).on('change', cfg.cb, function() {
+                    updateMultiSelectLabel(key);
+                    syncExportUrl(cfg.tab);
+                    reloadMlodTable(cfg.tab, true);
+                });
             });
             $('#externalStatusFilter').on('change', function() {
                 syncExportUrl('external');
@@ -1643,7 +2032,8 @@
                         $('#bulkFilesCount').text(`${files.length} file siap diunggah:`);
                         $('#bulkFilesPreview').html(files.map(file => {
                             const kb = Math.max(1, Math.round(file.size / 1024));
-                            const tag = file.name.toLowerCase().endsWith('.zip') ? '[ZIP] ' : '';
+                            const tag = file.name.toLowerCase().endsWith('.zip') ? '[ZIP] ' :
+                                '';
                             return `<li class="truncate">&bull; ${tag}${escHtml(file.name)} (${kb} KB)</li>`;
                         }).join(''));
                     } else {
