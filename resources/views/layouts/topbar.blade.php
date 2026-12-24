@@ -208,7 +208,7 @@
                         @else
                             <x-heroicon-o-user-circle class="w-8 h-8" />
                         @endif
-                        <span class="text-sm font-bold hidden sm:block">{{ Auth::user()?->username }}</span>
+                        <span class="text-sm font-bold hidden sm:block">{{ \Illuminate\Support\Str::before(trim((string) Auth::user()?->username), ' ') }}</span>
                         <x-heroicon-o-chevron-down class="w-4 h-4" />
                     </button>
                     <div id="userMenuDropdown"

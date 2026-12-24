@@ -463,9 +463,11 @@
             const deptVal = ($('#dept').val() || '').trim().toLowerCase();
             const $divSelect = $('#div');
             const targetVal = preferredVal !== null ? preferredVal : ($divSelect.val() || '');
+            const targetNorm = String(targetVal).trim().toLowerCase();
             $divSelect.empty();
 
-            let hasTarget = false;
+            let matchedValue = '';
+            const availableDivs = [];
             rfdDivCache.forEach(function(item) {
                 if (item.value === '') {
                     $divSelect.append($('<option>', { value: '', text: item.text }));
@@ -474,11 +476,18 @@
                 const matches = !deptVal || item.deptName === '' || item.deptName === deptVal;
                 if (matches) {
                     $divSelect.append($('<option>', { value: item.value, text: item.text }));
-                    if (item.value === targetVal) hasTarget = true;
+                    availableDivs.push(item.value);
+                    if (targetNorm !== '' && item.value.trim().toLowerCase() === targetNorm) {
+                        matchedValue = item.value;
+                    }
                 }
             });
 
-            $divSelect.val(hasTarget ? targetVal : '');
+            if (!matchedValue && deptVal !== '' && availableDivs.length === 1) {
+                matchedValue = availableDivs[0];
+            }
+
+            $divSelect.val(matchedValue);
         }
 
         $('input[name="type_of_req"]').on('change', syncReviseVisibility);
@@ -488,7 +497,7 @@
             renderApprovalPreview();
         });
         $('#div').on('change', renderApprovalPreview);
-        filterRfdDivisions("{{ old('div', $defaultDiv ?? '') }}");
+        filterRfdDivisions(@json(old('div', $defaultDiv ?? '')));
         syncReviseVisibility();
         renderApprovalPreview();
 

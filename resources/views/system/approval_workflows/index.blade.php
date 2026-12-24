@@ -13,37 +13,17 @@
             </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5">
-            <nav aria-label="Breadcrumb" class="hidden sm:block mr-1">
-                <ol class="flex items-center gap-1.5 text-sm">
-                    <li><a href="{{ route('dashboard.index') }}" class="text-gray-500 hover:text-gray-700 dark:text-gray-400">Main-BAS</a></li>
-                    <li class="text-gray-400">/</li>
-                    <li class="font-medium text-gray-800 dark:text-white/90">Master Approval</li>
-                </ol>
-            </nav>
-
-            <button type="button" onclick="openSimulatorModal()"
-                class="inline-flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
-                <x-heroicon-o-magnifying-glass class="h-4 w-4" />
-                Simulasi / Cek Approver
-            </button>
-
-            <button type="button" id="btnAddPlotting" onclick="openWorkflowModal('create')"
-                class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-theme-xs transition-colors hover:bg-brand-600 cursor-pointer">
-                <x-heroicon-o-plus class="h-4 w-4" />
-                Tambah Plotting
-            </button>
-
-            <button type="button" id="btnAddFlowOverride" onclick="openFlowOverrideModal('create')"
-                class="hidden inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-theme-xs transition-colors hover:bg-brand-600 cursor-pointer">
-                <x-heroicon-o-plus class="h-4 w-4" />
-                Tambah Override Alur
-            </button>
-        </div>
+        <nav aria-label="Breadcrumb" class="shrink-0">
+            <ol class="flex items-center gap-1.5 text-sm">
+                <li><a href="{{ route('dashboard.index') }}" class="text-gray-500 hover:text-gray-700 dark:text-gray-400">Main-BAS</a></li>
+                <li class="text-gray-400">/</li>
+                <li class="font-medium text-gray-800 dark:text-white/90">Master Approval</li>
+            </ol>
+        </nav>
     </div>
 
-    <!-- Tabs -->
-    <div class="mb-6 border-b border-gray-200 dark:border-gray-800">
+    <!-- Tabs & Action Buttons -->
+    <div class="mb-6 flex flex-col gap-3 border-b border-gray-200 sm:flex-row sm:items-end sm:justify-between dark:border-gray-800">
         <nav class="flex flex-wrap gap-6" aria-label="Master Approval Tabs">
             <button type="button" data-approval-tab="plotting"
                 class="approval-tab-btn border-b-2 border-brand-500 pb-3 text-sm font-semibold text-brand-600 dark:text-brand-400 cursor-pointer">
@@ -56,6 +36,26 @@
                 <span id="tabCountOverrides" class="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">0</span>
             </button>
         </nav>
+
+        <div class="flex shrink-0 flex-wrap items-center gap-2 pb-2.5">
+            <button type="button" onclick="openSimulatorModal()"
+                class="inline-flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
+                <x-heroicon-o-magnifying-glass class="h-4 w-4" />
+                Simulasi / Cek Approver
+            </button>
+
+            <button type="button" id="btnAddPlotting" onclick="openWorkflowModal('create')"
+                class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-3.5 py-2 text-xs font-semibold text-white shadow-theme-xs transition-colors hover:bg-brand-600 cursor-pointer">
+                <x-heroicon-o-plus class="h-4 w-4" />
+                Tambah Plotting
+            </button>
+
+            <button type="button" id="btnAddFlowOverride" onclick="openFlowOverrideModal('create')"
+                class="hidden inline-flex items-center gap-2 rounded-xl bg-brand-500 px-3.5 py-2 text-xs font-semibold text-white shadow-theme-xs transition-colors hover:bg-brand-600 cursor-pointer">
+                <x-heroicon-o-plus class="h-4 w-4" />
+                Tambah Override Alur
+            </button>
+        </div>
     </div>
 
     <div id="tabPlottingSection">
