@@ -23,6 +23,8 @@ return [
         'Risk Analysis',
         'SOP',
         'WI',
+        'BPS',
+        'OPL',
     ],
 
     'approval_matrix' => [
@@ -34,6 +36,8 @@ return [
         'Risk Analysis' => ['DH', 'MR', 'FM', 'DC Center'],
         'SOP' => ['DH', 'MR', 'FM', 'DC Center'],
         'WI' => ['SPV', 'DH', 'MR', 'DC Center'],
+        'BPS' => ['SPV', 'DH', 'MR', 'DC Center'],
+        'OPL' => ['SPV', 'DH', 'MR', 'DC Center'],
     ],
 
     'approval_roles' => [

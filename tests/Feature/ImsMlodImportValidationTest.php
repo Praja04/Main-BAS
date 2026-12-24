@@ -770,4 +770,90 @@ class ImsMlodImportValidationTest extends TestCase
             'source' => 'ISO 9001',
         ]);
     }
+
+    public function test_mlod_all_tabs_filter_and_export_preserve_commas_in_array_values(): void
+    {
+        $dc = $this->makeDcCenterUser();
+
+        $commaDept = 'Health, Safety, Environment';
+        $commaDiv = 'Safety, Health & Env';
+
+        ImsMasterDocument::create([
+            'doc_number' => 'SOP/HSE/001-' . uniqid(),
+            'doc_title' => 'HSE Policy Doc',
+            'type_of_doc' => 'SOP',
+            'dept' => $commaDept,
+            'div' => $commaDiv,
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        ImsMasterDocument::create([
+            'doc_number' => 'SOP/OTHER/002-' . uniqid(),
+            'doc_title' => 'Other Dept Doc',
+            'type_of_doc' => 'SOP',
+            'dept' => 'Engineering',
+            'div' => 'Manufacturing',
+            'revision_number' => 0,
+            'status' => 'Aktif',
+        ]);
+
+        $intResp = $this->actingAs($dc)->getJson(route('ims.document-control.mlod.data', [
+            'tab' => 'internal',
+            'dept' => [$commaDept],
+            'div' => [$commaDiv],
+        ]));
+        $intResp->assertOk();
+        $intRows = $intResp->json('data');
+        $this->assertCount(1, $intRows);
+        $this->assertSame($commaDept, $intRows[0]['dept']);
+        $this->assertSame($commaDiv, $intRows[0]['div']);
+
+        $this->actingAs($dc)->get(route('ims.document-control.mlod.internal.export', [
+            'dept' => [$commaDept],
+            'div' => [$commaDiv],
+        ]))->assertOk();
+
+        ImsExternalDocument::create([
+            'year_of_issue' => 2026,
+            'doc_title' => 'HSE External Reg ' . uniqid(),
+            'source' => $commaDept,
+            'status' => 'Aktif',
+            'created_by' => $dc->id,
+            'updated_by' => $dc->id,
+        ]);
+
+        $extResp = $this->actingAs($dc)->getJson(route('ims.document-control.mlod.data', [
+            'tab' => 'external',
+            'source' => [$commaDept],
+        ]));
+        $extResp->assertOk();
+        $this->assertCount(1, $extResp->json('data'));
+        $this->assertSame($commaDept, $extResp->json('data.0.source'));
+
+        $this->actingAs($dc)->get(route('ims.document-control.mlod.external.export', [
+            'source' => [$commaDept],
+        ]))->assertOk();
+
+        ImsArchiveDocument::create([
+            'year' => 2025,
+            'doc_title' => 'HSE Archive Doc ' . uniqid(),
+            'source' => $commaDept,
+            'status' => 'Tersimpan',
+            'created_by' => $dc->id,
+            'updated_by' => $dc->id,
+        ]);
+
+        $arcResp = $this->actingAs($dc)->getJson(route('ims.document-control.mlod.data', [
+            'tab' => 'archive',
+            'source' => [$commaDept],
+        ]));
+        $arcResp->assertOk();
+        $this->assertCount(1, $arcResp->json('data'));
+        $this->assertSame($commaDept, $arcResp->json('data.0.source'));
+
+        $this->actingAs($dc)->get(route('ims.document-control.mlod.archive.export', [
+            'source' => [$commaDept],
+        ]))->assertOk();
+    }
 }

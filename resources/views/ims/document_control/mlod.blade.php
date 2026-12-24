@@ -1410,18 +1410,18 @@
             if (tab === 'internal') {
                 const depts = getSelectedFilterValues('dept');
                 const divs = getSelectedFilterValues('div');
-                if (depts.length > 0) queryParams.dept = depts.join(',');
-                if (divs.length > 0) queryParams.div = divs.join(',');
+                if (depts.length > 0) queryParams.dept = depts;
+                if (divs.length > 0) queryParams.div = divs;
             } else if (tab === 'external') {
                 const sources = getSelectedFilterValues('externalSource');
                 const years = getSelectedFilterValues('externalYear');
-                if (sources.length > 0) queryParams.source = sources.join(',');
-                if (years.length > 0) queryParams.year = years.join(',');
+                if (sources.length > 0) queryParams.source = sources;
+                if (years.length > 0) queryParams.year = years;
             } else {
                 const sources = getSelectedFilterValues('archiveSource');
                 const years = getSelectedFilterValues('archiveYear');
-                if (sources.length > 0) queryParams.source = sources.join(',');
-                if (years.length > 0) queryParams.year = years.join(',');
+                if (sources.length > 0) queryParams.source = sources;
+                if (years.length > 0) queryParams.year = years;
             }
 
             $.get(`${mlodRoutes.dataBase}/${tab}`, queryParams).done(function(res) {
@@ -1474,18 +1474,18 @@
             if (tab === 'internal') {
                 const depts = getSelectedFilterValues('dept');
                 const divs = getSelectedFilterValues('div');
-                if (depts.length > 0) params.set('dept', depts.join(','));
-                if (divs.length > 0) params.set('div', divs.join(','));
+                depts.forEach(v => params.append('dept[]', v));
+                divs.forEach(v => params.append('div[]', v));
             } else if (tab === 'external') {
                 const sources = getSelectedFilterValues('externalSource');
                 const years = getSelectedFilterValues('externalYear');
-                if (sources.length > 0) params.set('source', sources.join(','));
-                if (years.length > 0) params.set('year', years.join(','));
+                sources.forEach(v => params.append('source[]', v));
+                years.forEach(v => params.append('year[]', v));
             } else {
                 const sources = getSelectedFilterValues('archiveSource');
                 const years = getSelectedFilterValues('archiveYear');
-                if (sources.length > 0) params.set('source', sources.join(','));
-                if (years.length > 0) params.set('year', years.join(','));
+                sources.forEach(v => params.append('source[]', v));
+                years.forEach(v => params.append('year[]', v));
             }
             const qs = params.toString();
 
