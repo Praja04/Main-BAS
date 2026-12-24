@@ -442,23 +442,28 @@
                     </div>
 
                     <div>
-                        <label for="wf_user_id" class="mb-1 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
+                        <label class="mb-1 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
                             User Approver <span class="text-red-500">*</span>
                         </label>
-                        <input type="text" id="userSelectSearch" placeholder="Ketik nama / username / dept untuk memfilter daftar user..."
-                            class="mb-2 w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                        <select name="user_id" id="wf_user_id" required
-                            class="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                            <option value="">-- Pilih User Approver --</option>
-                            @foreach ($users as $u)
-                                @php
-                                    $uLabel = ($u->nama_lengkap ?: $u->username) . ' (@' . $u->username . ') — ' . ($u->departemen ?: '-') . ' / ' . ($u->bagian ?: '-');
-                                @endphp
-                                <option value="{{ $u->id }}" data-search="{{ strtolower($uLabel . ' ' . ($u->nik ?? '') . ' ' . ($u->jabatan ?? '')) }}">
-                                    {{ $uLabel }}
-                                </option>
-                            @endforeach
-                        </select>
+                        <div class="relative" id="wfUserSelectWrapper">
+                            <input type="hidden" name="user_id" id="wf_user_id" value="">
+                            <button type="button" id="wfUserSelectToggle"
+                                class="flex w-full items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-left text-sm text-gray-800 hover:bg-gray-50 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white cursor-pointer">
+                                <span id="wfUserSelectLabel" class="truncate text-gray-500 dark:text-gray-400">-- Pilih User Approver --</span>
+                                <x-heroicon-o-chevron-down class="h-4 w-4 shrink-0 text-gray-400" />
+                            </button>
+
+                            <div id="wfUserSelectMenu"
+                                style="z-index: 70;"
+                                class="absolute left-0 right-0 mt-1.5 hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+                                <div class="border-b border-gray-100 p-2 dark:border-gray-800">
+                                    <input type="text" id="wfUserSearchInput"
+                                        placeholder="Cari nama, username, NIK, dept, jabatan..."
+                                        class="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                </div>
+                                <div id="wfUserOptionsList" style="max-height: 210px; overflow-y: auto;" class="custom-scrollbar p-1.5 space-y-0.5"></div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -566,13 +571,25 @@
     let flowOverrideMap = {};
     let activeApprovalTab = 'plotting';
 
-    const userSelectCache = $('#wf_user_id option').map(function() {
-        return {
-            value: $(this).attr('value') || '',
-            text: $(this).text().trim(),
-            search: $(this).data('search') || ''
-        };
-    }).get();
+    const masterUsersList = @json(
+        $users->map(function ($u) {
+            $name = $u->nama_lengkap ?: $u->username;
+            $dept = $u->departemen ?: '-';
+            $div = $u->bagian ?: '-';
+            $label = "{$name} (@{$u->username}) — {$dept} / {$div}";
+            return [
+                'id' => (string) $u->id,
+                'name' => $name,
+                'username' => (string) $u->username,
+                'dept' => $dept,
+                'div' => $div,
+                'jabatan' => (string) ($u->jabatan ?? ''),
+                'nik' => (string) ($u->nik ?? ''),
+                'label' => $label,
+                'search' => strtolower("{$label} " . ($u->nik ?? '') . ' ' . ($u->jabatan ?? '')),
+            ];
+        })->values()
+    );
 
     let allWorkflowRows = [];
     let workflowMap = {};
@@ -752,23 +769,52 @@
             });
     }
 
-    function rebuildUserSelectOptions(filterText = '', selectedId = '') {
-        const clean = filterText.trim().toLowerCase();
-        const $select = $('#wf_user_id');
-        const currentVal = selectedId || $select.val() || '';
-        $select.empty();
+    function renderWfUserOptions(filterText = '') {
+        const clean = String(filterText || '').trim().toLowerCase();
+        const selectedId = String($('#wf_user_id').val() || '');
+        const $list = $('#wfUserOptionsList');
 
-        userSelectCache.forEach(function(item) {
-            if (item.value === '') {
-                $select.append($('<option>', { value: '', text: item.text }));
-                return;
-            }
-            if (clean === '' || item.search.indexOf(clean) !== -1 || String(item.value) === String(currentVal)) {
-                $select.append($('<option>', { value: item.value, text: item.text }));
-            }
-        });
+        const matches = masterUsersList.filter(u => clean === '' || u.search.indexOf(clean) !== -1);
 
-        if (currentVal) $select.val(String(currentVal));
+        if (matches.length === 0) {
+            $list.html('<div class="px-3 py-4 text-center text-xs text-gray-400">User tidak ditemukan.</div>');
+            return;
+        }
+
+        const html = matches.map(u => {
+            const isSelected = u.id === selectedId;
+            const cls = isSelected
+                ? 'bg-brand-50 text-brand-700 font-semibold dark:bg-brand-500/15 dark:text-brand-300'
+                : 'text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800';
+            return `
+                <button type="button" data-wf-user-id="${escHtml(u.id)}"
+                    class="wf-user-option flex w-full flex-col rounded-lg px-3 py-2 text-left text-xs transition-colors ${cls} cursor-pointer">
+                    <span class="truncate">${escHtml(u.name)} <span class="text-[11px] font-normal text-gray-400">(@${escHtml(u.username)})</span></span>
+                    <span class="truncate text-[11px] font-normal text-gray-500 dark:text-gray-400">${escHtml(u.dept)} / ${escHtml(u.div)}${u.nik ? ' • NIK: ' + escHtml(u.nik) : ''}</span>
+                </button>`;
+        }).join('');
+
+        $list.html(html);
+    }
+
+    function selectWfUser(userId) {
+        const idStr = String(userId || '');
+        const found = masterUsersList.find(u => u.id === idStr);
+        $('#wf_user_id').val(found ? found.id : '');
+
+        if (found) {
+            $('#wfUserSelectLabel')
+                .text(found.label)
+                .removeClass('text-gray-500 dark:text-gray-400')
+                .addClass('text-gray-800 dark:text-white font-medium');
+        } else {
+            $('#wfUserSelectLabel')
+                .text('-- Pilih User Approver --')
+                .addClass('text-gray-500 dark:text-gray-400')
+                .removeClass('text-gray-800 dark:text-white font-medium');
+        }
+
+        $('#wfUserSelectMenu').addClass('hidden');
     }
 
     function applySmartScopeDefaults() {
@@ -784,8 +830,8 @@
 
     function openWorkflowModal(mode, id = null) {
         $('#workflowForm')[0].reset();
-        $('#userSelectSearch').val('');
-        rebuildUserSelectOptions('', '');
+        $('#wfUserSearchInput').val('');
+        $('#wfUserSelectMenu').addClass('hidden');
 
         if (mode === 'edit' && id && workflowMap[id]) {
             const row = workflowMap[id];
@@ -797,7 +843,7 @@
             $('#wf_approval_role').val(row.approval_role);
             $('#wf_dept').val(row.dept);
             $('#wf_div').val(row.div);
-            rebuildUserSelectOptions('', row.user_id);
+            selectWfUser(row.user_id);
             $('#wf_notes').val(row.notes || '');
             $('#wf_is_active').prop('checked', !!row.is_active);
         } else {
@@ -809,13 +855,16 @@
             $('#wf_approval_role').val('SPV');
             $('#wf_dept').val('ALL');
             $('#wf_div').val('ALL');
+            selectWfUser('');
             $('#wf_is_active').prop('checked', true);
         }
 
+        renderWfUserOptions('');
         $('#workflowModal').removeClass('hidden').addClass('flex');
     }
 
     function closeWorkflowModal() {
+        $('#wfUserSelectMenu').addClass('hidden');
         $('#workflowModal').addClass('hidden').removeClass('flex');
     }
 
@@ -968,14 +1017,40 @@
         });
 
         $('#wf_approval_role').on('change', applySmartScopeDefaults);
-        $('#userSelectSearch').on('input', function() {
-            rebuildUserSelectOptions($(this).val(), $('#wf_user_id').val());
+
+        $('#wfUserSelectToggle').on('click', function(e) {
+            e.stopPropagation();
+            const $menu = $('#wfUserSelectMenu');
+            const willOpen = $menu.hasClass('hidden');
+            $menu.toggleClass('hidden', !willOpen);
+            if (willOpen) {
+                renderWfUserOptions($('#wfUserSearchInput').val());
+                setTimeout(() => $('#wfUserSearchInput').trigger('focus'), 30);
+            }
+        });
+
+        $('#wfUserSearchInput').on('input', function() {
+            renderWfUserOptions($(this).val());
+        });
+
+        $(document).on('click', '.wf-user-option', function() {
+            selectWfUser($(this).data('wf-user-id'));
+        });
+
+        $(document).on('click', function(e) {
+            if (!$(e.target).closest('#wfUserSelectWrapper').length) {
+                $('#wfUserSelectMenu').addClass('hidden');
+            }
         });
 
         $('#sim_module, #sim_dept, #sim_div').on('change', runSimulator);
 
         $('#workflowForm').on('submit', function(e) {
             e.preventDefault();
+            if (!$('#wf_user_id').val()) {
+                Swal.fire({ icon: 'warning', title: 'User Belum Dipilih', text: 'Silakan pilih User Approver terlebih dahulu.' });
+                return;
+            }
             const $form = $(this);
 
             Swal.fire({
