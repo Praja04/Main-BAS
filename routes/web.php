@@ -40,6 +40,15 @@ Route::middleware(['auth', \App\Http\Middleware\EnsureAdminOrDcCenter::class])->
         Route::get('/data', [\App\Http\Controllers\ApprovalWorkflowController::class, 'data'])->name('data');
         Route::get('/resolve-preview', [\App\Http\Controllers\ApprovalWorkflowController::class, 'resolvePreview'])->name('resolve-preview');
         Route::post('/', [\App\Http\Controllers\ApprovalWorkflowController::class, 'store'])->name('store');
+
+        Route::prefix('flow-overrides')->as('flow-overrides.')->group(function () {
+            Route::get('/data', [\App\Http\Controllers\ApprovalWorkflowController::class, 'flowOverridesData'])->name('data');
+            Route::post('/', [\App\Http\Controllers\ApprovalWorkflowController::class, 'storeFlowOverride'])->name('store');
+            Route::put('/{flowOverride}', [\App\Http\Controllers\ApprovalWorkflowController::class, 'updateFlowOverride'])->name('update');
+            Route::patch('/{flowOverride}/toggle', [\App\Http\Controllers\ApprovalWorkflowController::class, 'toggleFlowOverride'])->name('toggle');
+            Route::delete('/{flowOverride}', [\App\Http\Controllers\ApprovalWorkflowController::class, 'destroyFlowOverride'])->name('destroy');
+        });
+
         Route::put('/{approvalWorkflow}', [\App\Http\Controllers\ApprovalWorkflowController::class, 'update'])->name('update');
         Route::patch('/{approvalWorkflow}/toggle', [\App\Http\Controllers\ApprovalWorkflowController::class, 'toggle'])->name('toggle');
         Route::delete('/{approvalWorkflow}', [\App\Http\Controllers\ApprovalWorkflowController::class, 'destroy'])->name('destroy');

@@ -28,13 +28,37 @@
                 Simulasi / Cek Approver
             </button>
 
-            <button type="button" onclick="openWorkflowModal('create')"
+            <button type="button" id="btnAddPlotting" onclick="openWorkflowModal('create')"
                 class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-theme-xs transition-colors hover:bg-brand-600 cursor-pointer">
                 <x-heroicon-o-plus class="h-4 w-4" />
                 Tambah Plotting
             </button>
+
+            <button type="button" id="btnAddFlowOverride" onclick="openFlowOverrideModal('create')"
+                class="hidden inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-theme-xs transition-colors hover:bg-brand-600 cursor-pointer">
+                <x-heroicon-o-plus class="h-4 w-4" />
+                Tambah Override Alur
+            </button>
         </div>
     </div>
+
+    <!-- Tabs -->
+    <div class="mb-6 border-b border-gray-200 dark:border-gray-800">
+        <nav class="flex flex-wrap gap-6" aria-label="Master Approval Tabs">
+            <button type="button" data-approval-tab="plotting"
+                class="approval-tab-btn border-b-2 border-brand-500 pb-3 text-sm font-semibold text-brand-600 dark:text-brand-400 cursor-pointer">
+                Plotting Approver
+                <span id="tabCountPlotting" class="ml-1.5 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">0</span>
+            </button>
+            <button type="button" data-approval-tab="flow-overrides"
+                class="approval-tab-btn border-b-2 border-transparent pb-3 text-sm font-semibold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 cursor-pointer">
+                Override Alur Approval (IMS)
+                <span id="tabCountOverrides" class="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">0</span>
+            </button>
+        </nav>
+    </div>
+
+    <div id="tabPlottingSection">
 
     <!-- Info Banner -->
     <div class="mb-6 rounded-2xl border border-brand-200/70 bg-brand-50/50 px-4 py-3 text-xs text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
@@ -151,6 +175,199 @@
             </table>
         </div>
         <div id="workflowPagination" class="mt-4 flex flex-col items-center justify-between gap-3 border-t border-gray-100 pt-4 text-xs text-gray-500 sm:flex-row dark:border-gray-800 dark:text-gray-400"></div>
+    </div>
+    </div> <!-- /#tabPlottingSection -->
+
+    <!-- Tab 2: Override Alur Approval (IMS) -->
+    <div id="tabFlowOverrideSection" class="hidden">
+        <div class="mb-6 rounded-2xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <strong>Aturan Pengecualian Alur Approval IMS:</strong> Jika suatu Departemen/Divisi memiliki aturan aktif di sini (misal <em>RND</em> langsung <strong>FM &rarr; DC Center</strong> tanpa SPV/DH), sistem otomatis memakai alur khusus ini saat pengajuan RFD. Prioritas kecocokan: <em>Dept + Divisi + Jenis Dokumen</em> &gt; <em>Dept + Divisi</em> &gt; <em>Dept + Jenis Dokumen</em> &gt; <em>Dept (Semua Divisi &amp; Jenis Dokumen)</em> &gt; <em>Default Matrix</em>. Step akhir <strong>wajib</strong> ke <strong>DC Center</strong>.
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="mb-6 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <input type="text" id="foSearch" placeholder="Cari Dept / Divisi / Catatan..."
+                    class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+
+                <select id="foDeptFilter"
+                    class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <option value="">Semua Departemen</option>
+                    <option value="ALL">ALL (Semua Departemen)</option>
+                    @foreach ($departments as $dept)
+                        <option value="{{ $dept }}">{{ $dept }}</option>
+                    @endforeach
+                </select>
+
+                <select id="foDocTypeFilter"
+                    class="rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    <option value="">Semua Jenis Dokumen</option>
+                    <option value="ALL">ALL (Semua Jenis Dokumen)</option>
+                    @foreach ($documentTypes as $docType)
+                        <option value="{{ $docType }}">{{ $docType }}</option>
+                    @endforeach
+                </select>
+
+                <div class="flex items-center gap-2">
+                    <button type="button" id="refreshFoBtn"
+                        class="flex-1 rounded-xl bg-brand-500 px-3.5 py-2 text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">
+                        Refresh
+                    </button>
+                    <button type="button" id="resetFoFilterBtn"
+                        class="rounded-xl border border-gray-200 px-3.5 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer">
+                        Reset
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Table -->
+        <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-gray-50 text-xs font-semibold uppercase text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
+                        <tr>
+                            <th class="px-4 py-3">No</th>
+                            <th class="px-4 py-3">Departemen</th>
+                            <th class="px-4 py-3">Divisi / Bagian</th>
+                            <th class="px-4 py-3">Jenis Dokumen</th>
+                            <th class="px-4 py-3">Urutan Alur Approval</th>
+                            <th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3">Catatan</th>
+                            <th class="px-4 py-3 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="flowOverrideTableBody" class="divide-y divide-gray-100 dark:divide-gray-800">
+                        <tr>
+                            <td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data Override Alur Approval...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Add / Edit Flow Override -->
+    <div id="flowOverrideModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-gray-900/60 p-4 backdrop-blur-sm">
+        <div class="w-full max-w-2xl overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
+            <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
+                <div>
+                    <h3 id="flowOverrideModalTitle" class="text-base font-bold text-gray-900 dark:text-white">Tambah Override Alur Approval</h3>
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Atur pengecualian urutan approval untuk Departemen / Divisi / Jenis Dokumen tertentu.</p>
+                </div>
+                <button type="button" onclick="closeFlowOverrideModal()"
+                    class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 cursor-pointer">
+                    <x-heroicon-o-x-mark class="h-5 w-5" />
+                </button>
+            </div>
+
+            <form id="flowOverrideForm">
+                @csrf
+                <input type="hidden" id="foMethod" name="_method" value="POST">
+
+                <div class="custom-scrollbar max-h-[75vh] space-y-4 overflow-y-auto p-6">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div>
+                            <label for="fo_dept" class="mb-1 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
+                                Departemen <span class="text-red-500">*</span>
+                            </label>
+                            <select name="dept" id="fo_dept" required
+                                class="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="ALL">ALL — Semua Dept</option>
+                                @foreach ($departments as $dept)
+                                    <option value="{{ $dept }}">{{ $dept }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="fo_div" class="mb-1 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
+                                Divisi / Bagian <span class="text-red-500">*</span>
+                            </label>
+                            <select name="div" id="fo_div" required
+                                class="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="ALL">ALL — Semua Divisi</option>
+                                @foreach ($divisions as $div)
+                                    <option value="{{ $div }}">{{ $div }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="fo_type_of_doc" class="mb-1 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
+                                Jenis Dokumen <span class="text-red-500">*</span>
+                            </label>
+                            <select name="type_of_doc" id="fo_type_of_doc" required
+                                class="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                                <option value="ALL">ALL — Semua Jenis Dokumen</option>
+                                @foreach ($documentTypes as $docType)
+                                    <option value="{{ $docType }}">{{ $docType }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="mb-2 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
+                            Pilih Tahapan Approval (Selain DC Center)
+                        </label>
+                        <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                            @foreach (['SPV', 'DH', 'MR', 'FM'] as $optRole)
+                                <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                                    <input type="checkbox" name="flow_roles[]" value="{{ $optRole }}"
+                                        class="fo-role-cb h-4 w-4 rounded text-brand-500 focus:ring-brand-500">
+                                    <span>{{ $optRole }}</span>
+                                </label>
+                            @endforeach
+
+                            <label class="inline-flex cursor-not-allowed items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-sm font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300" title="DC Center wajib menjadi step terakhir">
+                                <input type="checkbox" checked disabled class="h-4 w-4 rounded text-emerald-600">
+                                <span>DC Center</span>
+                            </label>
+                        </div>
+                        <p class="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                            Kosongkan pilihan di atas jika ingin langsung ke <strong>DC Center</strong>. Role yang dicentang otomatis diurutkan sesuai hierarki (SPV &rarr; DH &rarr; MR &rarr; FM &rarr; DC Center).
+                        </p>
+                    </div>
+
+                    <div class="rounded-xl border border-brand-200 bg-brand-50/40 p-3 dark:border-brand-500/30 dark:bg-brand-500/10">
+                        <span class="block text-[11px] font-semibold uppercase text-brand-700 dark:text-brand-300">Preview Urutan Alur Approval</span>
+                        <div id="foPreviewSteps" class="mt-2 flex flex-wrap items-center gap-2 text-xs"></div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <label for="fo_notes" class="mb-1 block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300">
+                                Catatan / Alasan Pengecualian (Opsional)
+                            </label>
+                            <input type="text" name="notes" id="fo_notes" maxlength="255"
+                                placeholder="Misal: Dept RND langsung ke FM tanpa SPV/DH"
+                                class="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                        </div>
+
+                        <div class="flex items-end pb-1">
+                            <label class="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-gray-200 px-3.5 py-2 text-sm font-medium text-gray-700 dark:border-gray-700 dark:text-gray-200">
+                                <input type="hidden" name="is_active" value="0">
+                                <input type="checkbox" name="is_active" id="fo_is_active" value="1" checked
+                                    class="h-4 w-4 rounded text-brand-500 focus:ring-brand-500">
+                                <span>Aturan Aktif</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 border-t border-gray-100 bg-gray-50/60 px-6 py-4 dark:border-gray-800 dark:bg-white/[0.02]">
+                    <button type="button" onclick="closeFlowOverrideModal()"
+                        class="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit"
+                        class="rounded-xl bg-brand-500 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-600 cursor-pointer">
+                        Simpan Override Alur
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <!-- Modal: Add / Edit Plotting -->
@@ -341,7 +558,13 @@
         data: "{{ route('approval-workflows.data') }}",
         store: "{{ route('approval-workflows.store') }}",
         preview: "{{ route('approval-workflows.resolve-preview') }}",
+        foData: "{{ route('approval-workflows.flow-overrides.data') }}",
+        foStore: "{{ route('approval-workflows.flow-overrides.store') }}",
     };
+
+    let allFlowOverrideRows = [];
+    let flowOverrideMap = {};
+    let activeApprovalTab = 'plotting';
 
     const userSelectCache = $('#wf_user_id option').map(function() {
         return {
@@ -370,6 +593,7 @@
     function updateSummary(summary) {
         if (!summary) return;
         $('#sumAllPlots').text(summary.total ?? 0);
+        $('#tabCountPlotting').text(summary.total ?? 0);
         $('#sumSpvPlots').text(summary.spv ?? 0);
         $('#sumDhPlots').text(summary.dh ?? 0);
         $('#sumMrFmPlots').text(summary.mr_fm ?? 0);
@@ -781,6 +1005,249 @@
                 }
             });
         });
+
+        // === Tab Switching & Flow Overrides Logic ===
+        loadFlowOverrides(true);
+
+        $('[data-approval-tab]').on('click', function() {
+            switchApprovalTab($(this).data('approval-tab'));
+        });
+
+        $('#foSearch').on('input', renderFlowOverrideTable);
+        $('#foDeptFilter, #foDocTypeFilter').on('change', renderFlowOverrideTable);
+        $('#refreshFoBtn').on('click', () => loadFlowOverrides(false));
+        $('#resetFoFilterBtn').on('click', function() {
+            $('#foSearch, #foDeptFilter, #foDocTypeFilter').val('');
+            renderFlowOverrideTable();
+        });
+
+        $('.fo-role-cb').on('change', renderFlowOverridePreview);
+
+        $('#flowOverrideForm').on('submit', function(e) {
+            e.preventDefault();
+            const $form = $(this);
+
+            Swal.fire({
+                title: 'Menyimpan...',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            $.ajax({
+                url: $form.attr('action'),
+                method: 'POST',
+                data: $form.serialize(),
+                success: function(res) {
+                    closeFlowOverrideModal();
+                    Swal.fire({ icon: 'success', title: 'Berhasil', text: res.message || 'Override alur tersimpan.' });
+                    loadFlowOverrides(false);
+                },
+                error: function(xhr) {
+                    let htmlMsg = xhr.responseJSON?.message || 'Gagal menyimpan override alur.';
+                    const errors = xhr.responseJSON?.errors;
+                    if (errors) {
+                        htmlMsg = '<ul class="text-left text-sm list-disc pl-5 space-y-1">' +
+                            Object.values(errors).flat().map(msg => `<li>${escHtml(msg)}</li>`).join('') +
+                            '</ul>';
+                    }
+                    Swal.fire({ icon: 'error', title: 'Validasi Gagal', html: htmlMsg });
+                }
+            });
+        });
     });
+
+    function switchApprovalTab(tab) {
+        activeApprovalTab = tab;
+        const isPlotting = tab === 'plotting';
+
+        $('#tabPlottingSection').toggleClass('hidden', !isPlotting);
+        $('#tabFlowOverrideSection').toggleClass('hidden', isPlotting);
+        $('#btnAddPlotting').toggleClass('hidden', !isPlotting);
+        $('#btnAddFlowOverride').toggleClass('hidden', isPlotting);
+
+        $('[data-approval-tab]').each(function() {
+            const isTarget = $(this).data('approval-tab') === tab;
+            $(this)
+                .toggleClass('border-brand-500 text-brand-600 dark:text-brand-400', isTarget)
+                .toggleClass('border-transparent text-gray-500 dark:text-gray-400', !isTarget);
+        });
+    }
+
+    function renderFlowOverridePreview() {
+        const hierarchy = ['SPV', 'DH', 'MR', 'FM'];
+        const checked = $('.fo-role-cb:checked').map(function() { return $(this).val(); }).get();
+        const steps = hierarchy.filter(r => checked.includes(r));
+        steps.push('DC Center');
+
+        const html = steps.map((role, idx) => {
+            const badge = `<span class="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-white px-2.5 py-1 text-xs font-semibold text-brand-700 dark:border-brand-500/30 dark:bg-gray-900 dark:text-brand-300"><span class="flex h-4 w-4 items-center justify-center rounded-full bg-brand-500 text-[10px] text-white">${idx + 1}</span>${escHtml(role)}</span>`;
+            const arrow = idx < steps.length - 1 ? '<span class="text-brand-400">&rarr;</span>' : '';
+            return badge + arrow;
+        }).join('');
+
+        $('#foPreviewSteps').html(html);
+    }
+
+    function openFlowOverrideModal(mode, id = null) {
+        const $form = $('#flowOverrideForm');
+        $form[0].reset();
+        $('.fo-role-cb').prop('checked', false);
+
+        if (mode === 'edit' && id && flowOverrideMap[id]) {
+            const row = flowOverrideMap[id];
+            $('#flowOverrideModalTitle').text('Edit Override Alur Approval');
+            $form.attr('action', row.update_url);
+            $('#foMethod').val('PUT');
+            $('#fo_dept').val(row.dept);
+            $('#fo_div').val(row.div);
+            $('#fo_type_of_doc').val(row.type_of_doc);
+            $('#fo_notes').val(row.notes || '');
+            $('#fo_is_active').prop('checked', !!row.is_active);
+            (row.flow_roles || []).forEach(r => {
+                $(`.fo-role-cb[value="${r}"]`).prop('checked', true);
+            });
+        } else {
+            $('#flowOverrideModalTitle').text('Tambah Override Alur Approval');
+            $form.attr('action', wfRoutes.foStore);
+            $('#foMethod').val('POST');
+            $('#fo_dept').val('ALL');
+            $('#fo_div').val('ALL');
+            $('#fo_type_of_doc').val('ALL');
+            $('#fo_is_active').prop('checked', true);
+        }
+
+        renderFlowOverridePreview();
+        $('#flowOverrideModal').removeClass('hidden').addClass('flex');
+    }
+
+    function closeFlowOverrideModal() {
+        $('#flowOverrideModal').addClass('hidden').removeClass('flex');
+    }
+
+    function loadFlowOverrides(silent = false) {
+        if (!silent) {
+            $('#flowOverrideTableBody').html('<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">Memuat data Override Alur Approval...</td></tr>');
+        }
+        $.get(wfRoutes.foData).done(function(res) {
+            allFlowOverrideRows = res.data || [];
+            flowOverrideMap = {};
+            allFlowOverrideRows.forEach(r => { flowOverrideMap[r.id] = r; });
+            $('#tabCountOverrides').text(res.summary?.total ?? allFlowOverrideRows.length);
+            renderFlowOverrideTable();
+        }).fail(function() {
+            $('#flowOverrideTableBody').html('<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-red-500">Gagal memuat data Override Alur Approval.</td></tr>');
+        });
+    }
+
+    function renderFlowOverrideTable() {
+        const keyword = ($('#foSearch').val() || '').trim().toLowerCase();
+        const deptFilter = ($('#foDeptFilter').val() || '').trim().toLowerCase();
+        const docFilter = ($('#foDocTypeFilter').val() || '').trim().toLowerCase();
+
+        const filtered = allFlowOverrideRows.filter(function(r) {
+            if (deptFilter && String(r.dept || '').toLowerCase() !== deptFilter) return false;
+            if (docFilter && String(r.type_of_doc || '').toLowerCase() !== docFilter) return false;
+            if (keyword) {
+                const hay = [r.dept, r.div, r.type_of_doc, (r.flow_roles || []).join(' '), r.notes].join(' ').toLowerCase();
+                if (!hay.includes(keyword)) return false;
+            }
+            return true;
+        });
+
+        const $tbody = $('#flowOverrideTableBody');
+        if (filtered.length === 0) {
+            $tbody.html('<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">Belum ada aturan Override Alur Approval yang cocok.</td></tr>');
+            return;
+        }
+
+        const rowsHtml = filtered.map(function(row, idx) {
+            const stepsHtml = (row.flow_roles || []).map((role, sIdx) => {
+                const isLast = role === 'DC Center';
+                const cls = isLast
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                    : 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300';
+                const arrow = sIdx < row.flow_roles.length - 1 ? '<span class="text-gray-400">&rarr;</span>' : '';
+                return `<span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${cls}">${escHtml(role)}</span>${arrow}`;
+            }).join(' ');
+
+            const statusBadge = row.is_active
+                ? '<span class="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Aktif</span>'
+                : '<span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-400">Nonaktif</span>';
+
+            return `
+                <tr class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
+                    <td class="px-4 py-3 text-gray-500">${idx + 1}</td>
+                    <td class="px-4 py-3 font-semibold text-gray-900 dark:text-white">${row.dept === 'ALL' ? '<span class="text-brand-600 dark:text-brand-400">ALL (Semua Dept)</span>' : escHtml(row.dept)}</td>
+                    <td class="px-4 py-3 text-gray-700 dark:text-gray-300">${row.div === 'ALL' ? '<span class="text-gray-500">ALL (Semua Divisi)</span>' : escHtml(row.div)}</td>
+                    <td class="px-4 py-3 text-gray-700 dark:text-gray-300">${row.type_of_doc === 'ALL' ? '<span class="text-gray-500">ALL (Semua Jenis)</span>' : escHtml(row.type_of_doc)}</td>
+                    <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${stepsHtml}</div></td>
+                    <td class="px-4 py-3">${statusBadge}</td>
+                    <td class="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">${escHtml(row.notes || '-')}</td>
+                    <td class="px-4 py-3 text-right">
+                        <div class="inline-flex items-center gap-1.5">
+                            <button type="button" onclick="toggleFlowOverride(${row.id})"
+                                class="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer">
+                                ${row.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                            </button>
+                            <button type="button" onclick="openFlowOverrideModal('edit', ${row.id})"
+                                class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">
+                                Edit
+                            </button>
+                            <button type="button" onclick="deleteFlowOverride(${row.id})"
+                                class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">
+                                Hapus
+                            </button>
+                        </div>
+                    </td>
+                </tr>`;
+        }).join('');
+
+        $tbody.html(rowsHtml);
+    }
+
+    function toggleFlowOverride(id) {
+        const row = flowOverrideMap[id];
+        if (!row) return;
+        $.ajax({
+            url: row.toggle_url,
+            method: 'PATCH',
+            data: { _token: '{{ csrf_token() }}' },
+            success: function(res) {
+                Swal.fire({ icon: 'success', title: 'Berhasil', text: res.message, timer: 1400, showConfirmButton: false });
+                loadFlowOverrides(false);
+            },
+            error: function(xhr) {
+                Swal.fire({ icon: 'error', title: 'Gagal', text: xhr.responseJSON?.message || 'Gagal mengubah status.' });
+            }
+        });
+    }
+
+    function deleteFlowOverride(id) {
+        const row = flowOverrideMap[id];
+        if (!row) return;
+        Swal.fire({
+            title: 'Hapus Override Alur?',
+            text: `Aturan untuk ${row.dept} / ${row.div} / ${row.type_of_doc} akan dihapus permanen.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            confirmButtonText: 'Ya, Hapus',
+            cancelButtonText: 'Batal'
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            $.ajax({
+                url: row.delete_url,
+                method: 'DELETE',
+                data: { _token: '{{ csrf_token() }}' },
+                success: function(res) {
+                    Swal.fire({ icon: 'success', title: 'Terhapus', text: res.message, timer: 1400, showConfirmButton: false });
+                    loadFlowOverrides(false);
+                },
+                error: function(xhr) {
+                    Swal.fire({ icon: 'error', title: 'Gagal', text: xhr.responseJSON?.message || 'Gagal menghapus aturan.' });
+                }
+            });
+        });
+    }
 </script>
 @endpush

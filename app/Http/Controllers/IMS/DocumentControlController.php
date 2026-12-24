@@ -227,6 +227,7 @@ class DocumentControlController extends Controller
             'requestTypes' => config('ims.request_types', []),
             'documentTypes' => config('ims.document_types', []),
             'approvalMatrix' => config('ims.approval_matrix', []),
+            'flowOverrides' => $this->service->getActiveFlowOverrides(),
             'mlodDocuments' => $mlodDocuments,
             'todayDate' => now()->toDateString(),
             'defaultRequesterName' => $defaultRequesterName,

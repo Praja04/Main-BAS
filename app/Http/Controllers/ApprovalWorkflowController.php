@@ -3,17 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\ApprovalWorkflow;
+use App\Models\IMS\ImsApprovalFlowOverride;
 use App\Models\User;
 use App\Services\ApprovalWorkflowService;
+use App\Services\IMS\DocumentControlService;
 use App\Services\OrganizationMasterService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
 class ApprovalWorkflowController extends Controller
 {
     public function __construct(
         protected ApprovalWorkflowService $workflowService,
-        protected OrganizationMasterService $orgService
+        protected OrganizationMasterService $orgService,
+        protected DocumentControlService $docControlService
     ) {
     }
 
@@ -22,6 +26,8 @@ class ApprovalWorkflowController extends Controller
         return view('system.approval_workflows.index', [
             'modules' => config('ims.approval_modules', []),
             'roles' => config('ims.approval_roles', []),
+            'documentTypes' => config('ims.document_types', []),
+            'defaultMatrix' => config('ims.approval_matrix', []),
             'departments' => $this->orgService->getDepartmentNames(),
             'divisions' => $this->orgService->getDivisionNames(),
             'divisionItems' => $this->orgService->getActiveDivisions(),
@@ -231,6 +237,150 @@ class ApprovalWorkflowController extends Controller
             'user_id.exists' => 'User approver yang dipilih tidak ditemukan.',
         ]);
 
+        $validated['is_active'] = $request->has('is_active')
+            ? $request->boolean('is_active')
+            : true;
+
+        return $validated;
+    }
+
+    public function flowOverridesData()
+    {
+        $overrides = ImsApprovalFlowOverride::query()
+            ->orderBy('dept')
+            ->orderBy('div')
+            ->orderBy('type_of_doc')
+            ->orderByDesc('id')
+            ->get();
+
+        $rows = $overrides->map(function (ImsApprovalFlowOverride $o) {
+            return [
+                'id' => $o->id,
+                'dept' => $o->dept,
+                'div' => $o->div,
+                'type_of_doc' => $o->type_of_doc,
+                'flow_roles' => $this->docControlService->normalizeFlowRoles($o->flow_roles ?? []),
+                'is_active' => (bool) $o->is_active,
+                'notes' => $o->notes ?? '',
+                'update_url' => route('approval-workflows.flow-overrides.update', $o),
+                'toggle_url' => route('approval-workflows.flow-overrides.toggle', $o),
+                'delete_url' => route('approval-workflows.flow-overrides.destroy', $o),
+            ];
+        });
+
+        return response()->json([
+            'data' => $rows,
+            'summary' => [
+                'total' => $overrides->count(),
+                'active' => $overrides->where('is_active', true)->count(),
+            ],
+        ]);
+    }
+
+    public function storeFlowOverride(Request $request)
+    {
+        $validated = $this->validateFlowOverridePayload($request);
+
+        $exists = ImsApprovalFlowOverride::where('dept', $validated['dept'])
+            ->where('div', $validated['div'])
+            ->where('type_of_doc', $validated['type_of_doc'])
+            ->exists();
+
+        if ($exists) {
+            return response()->json([
+                'message' => 'Aturan Override Alur dengan kombinasi Departemen, Divisi, dan Jenis Dokumen tersebut sudah terdaftar.',
+                'errors' => [
+                    'dept' => ['Kombinasi aturan override alur ini sudah ada.'],
+                ],
+            ], 422);
+        }
+
+        $validated['created_by'] = Auth::id();
+        $validated['updated_by'] = Auth::id();
+
+        ImsApprovalFlowOverride::create($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Override Alur Approval IMS berhasil ditambahkan.',
+        ]);
+    }
+
+    public function updateFlowOverride(Request $request, ImsApprovalFlowOverride $flowOverride)
+    {
+        $validated = $this->validateFlowOverridePayload($request);
+
+        $exists = ImsApprovalFlowOverride::where('dept', $validated['dept'])
+            ->where('div', $validated['div'])
+            ->where('type_of_doc', $validated['type_of_doc'])
+            ->where('id', '!=', $flowOverride->id)
+            ->exists();
+
+        if ($exists) {
+            return response()->json([
+                'message' => 'Aturan Override Alur dengan kombinasi Departemen, Divisi, dan Jenis Dokumen tersebut sudah terdaftar.',
+                'errors' => [
+                    'dept' => ['Kombinasi aturan override alur ini sudah ada.'],
+                ],
+            ], 422);
+        }
+
+        $validated['updated_by'] = Auth::id();
+        $flowOverride->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Override Alur Approval IMS berhasil diperbarui.',
+        ]);
+    }
+
+    public function toggleFlowOverride(ImsApprovalFlowOverride $flowOverride)
+    {
+        $flowOverride->update([
+            'is_active' => !$flowOverride->is_active,
+            'updated_by' => Auth::id(),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'is_active' => $flowOverride->is_active,
+            'message' => $flowOverride->is_active
+                ? 'Override alur approval diaktifkan.'
+                : 'Override alur approval dinonaktifkan.',
+        ]);
+    }
+
+    public function destroyFlowOverride(ImsApprovalFlowOverride $flowOverride)
+    {
+        $flowOverride->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Override Alur Approval IMS berhasil dihapus.',
+        ]);
+    }
+
+    protected function validateFlowOverridePayload(Request $request): array
+    {
+        $validated = $request->validate([
+            'dept' => ['required', 'string', Rule::in(array_merge(['ALL'], $this->orgService->getDepartmentNames()))],
+            'div' => ['required', 'string', Rule::in(array_merge(['ALL'], $this->orgService->getDivisionNames()))],
+            'type_of_doc' => ['required', 'string', Rule::in(array_merge(['ALL'], config('ims.document_types', [])))],
+            'flow_roles' => ['nullable', 'array'],
+            'flow_roles.*' => ['string', Rule::in(config('ims.approval_roles', []))],
+            'is_active' => ['nullable', 'boolean'],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ], [
+            'dept.required' => 'Departemen wajib dipilih.',
+            'dept.in' => 'Departemen yang dipilih tidak terdaftar di Master Dept.',
+            'div.required' => 'Divisi/Bagian wajib dipilih.',
+            'div.in' => 'Divisi/Bagian yang dipilih tidak terdaftar di Master Divisi.',
+            'type_of_doc.required' => 'Jenis dokumen wajib dipilih.',
+            'type_of_doc.in' => 'Jenis dokumen yang dipilih tidak valid.',
+            'flow_roles.array' => 'Format urutan role approval tidak valid.',
+        ]);
+
+        $validated['flow_roles'] = $this->docControlService->normalizeFlowRoles($validated['flow_roles'] ?? []);
         $validated['is_active'] = $request->has('is_active')
             ? $request->boolean('is_active')
             : true;

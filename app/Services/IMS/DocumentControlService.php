@@ -4,6 +4,7 @@ namespace App\Services\IMS;
 
 use App\Jobs\GenerateRfdPdfJob;
 use App\Jobs\SendImsApprovalEmailJob;
+use App\Models\IMS\ImsApprovalFlowOverride;
 use App\Models\IMS\ImsDocumentApprovalStep;
 use App\Models\IMS\ImsDocumentRequest;
 use App\Models\IMS\ImsMasterDocument;
@@ -15,6 +16,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class DocumentControlService
@@ -84,13 +86,108 @@ class DocumentControlService
     }
 
     /**
-     * Get the ordered approval flow roles for a given document type.
+     * Normalize approval flow roles in canonical hierarchy order and always enforce DC Center as final step.
+     *
+     * @param  array<int, mixed>  $roles
+     * @return array<int, string>
+     */
+    public function normalizeFlowRoles(array $roles): array
+    {
+        $hierarchyOrder = array_values(array_filter(
+            config('ims.approval_roles', ['SPV', 'DH', 'MR', 'FM', 'DC Center']),
+            fn ($r) => $r !== 'DC Center'
+        ));
+
+        $selected = collect($roles)
+            ->map(fn ($r) => trim((string) $r))
+            ->filter(fn ($r) => $r !== '' && $r !== 'DC Center')
+            ->unique()
+            ->values()
+            ->all();
+
+        $ordered = [];
+        foreach ($hierarchyOrder as $role) {
+            if (in_array($role, $selected, true)) {
+                $ordered[] = $role;
+            }
+        }
+
+        $ordered[] = 'DC Center';
+
+        return $ordered;
+    }
+
+    /**
+     * Fetch all active approval flow overrides for resolution and UI preview.
+     *
+     * @return array<int, array{id: int, dept: string, div: string, type_of_doc: string, flow_roles: array<int, string>, notes: string}>
+     */
+    public function getActiveFlowOverrides(): array
+    {
+        if (!Schema::hasTable('ims_approval_flow_overrides')) {
+            return [];
+        }
+
+        return ImsApprovalFlowOverride::active()
+            ->orderBy('dept')
+            ->orderBy('div')
+            ->orderBy('type_of_doc')
+            ->get()
+            ->map(fn (ImsApprovalFlowOverride $o) => [
+                'id' => $o->id,
+                'dept' => (string) $o->dept,
+                'div' => (string) $o->div,
+                'type_of_doc' => (string) $o->type_of_doc,
+                'flow_roles' => $this->normalizeFlowRoles($o->flow_roles ?? []),
+                'notes' => (string) ($o->notes ?? ''),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Get the ordered approval flow roles for a given document type, dept, and div.
+     * Checks dynamic overrides first (most specific match wins), then falls back to config matrix.
      *
      * @return array<int, string>
      */
-    public function getApprovalFlow(string $typeOfDoc): array
+    public function getApprovalFlow(string $typeOfDoc, ?string $dept = null, ?string $div = null): array
     {
-        return config("ims.approval_matrix.{$typeOfDoc}", ['DH', 'DC Center']);
+        $deptNorm = strtolower(trim((string) $dept));
+        $divNorm = strtolower(trim((string) $div));
+        $docNorm = strtolower(trim($typeOfDoc));
+
+        $bestMatch = null;
+        $bestScore = -1;
+
+        foreach ($this->getActiveFlowOverrides() as $override) {
+            $oDept = strtolower(trim($override['dept']));
+            $oDiv = strtolower(trim($override['div']));
+            $oDoc = strtolower(trim($override['type_of_doc']));
+
+            $deptMatches = ($oDept === 'all') || ($deptNorm !== '' && $oDept === $deptNorm);
+            $divMatches = ($oDiv === 'all') || ($divNorm !== '' && $oDiv === $divNorm);
+            $docMatches = ($oDoc === 'all') || ($docNorm !== '' && $oDoc === $docNorm);
+
+            if (!$deptMatches || !$divMatches || !$docMatches) {
+                continue;
+            }
+
+            $score = ($oDept !== 'all' ? 4 : 0)
+                + ($oDiv !== 'all' ? 2 : 0)
+                + ($oDoc !== 'all' ? 1 : 0);
+
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $bestMatch = $override;
+            }
+        }
+
+        if ($bestMatch !== null) {
+            return $this->normalizeFlowRoles($bestMatch['flow_roles']);
+        }
+
+        return $this->normalizeFlowRoles(config("ims.approval_matrix.{$typeOfDoc}", ['DH', 'DC Center']));
     }
 
     /**
@@ -125,7 +222,11 @@ class DocumentControlService
     public function createRequest(User $user, array $validated, UploadedFile $file): ImsDocumentRequest
     {
         $created = DB::transaction(function () use ($user, $validated, $file) {
-            $flow = $this->getApprovalFlow($validated['type_of_doc']);
+            $flow = $this->getApprovalFlow(
+                $validated['type_of_doc'],
+                $validated['dept'] ?? null,
+                $validated['div'] ?? null
+            );
             $reqNumber = $this->generateReqNumber();
 
             $originalName = $file->getClientOriginalName();

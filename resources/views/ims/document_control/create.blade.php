@@ -351,6 +351,7 @@
 <script>
     $(document).ready(function() {
         const approvalMatrix = @json($approvalMatrix);
+        const flowOverrides = @json($flowOverrides ?? []);
         const $reviseWrapper = $('#reviseNumberWrapper');
         const $reviseInput = $('#revision_number');
         const $previewEl = $('#approvalFlowPreview');
@@ -389,6 +390,39 @@
             return '';
         }
 
+        function resolveEffectiveFlow(selectedDoc, deptVal, divVal) {
+            const deptNorm = String(deptVal || '').trim().toLowerCase();
+            const divNorm = String(divVal || '').trim().toLowerCase();
+            const docNorm = String(selectedDoc || '').trim().toLowerCase();
+
+            let bestMatch = null;
+            let bestScore = -1;
+
+            (flowOverrides || []).forEach((ov) => {
+                const oDept = String(ov.dept || '').trim().toLowerCase();
+                const oDiv = String(ov.div || '').trim().toLowerCase();
+                const oDoc = String(ov.type_of_doc || '').trim().toLowerCase();
+
+                const deptOk = (oDept === 'all') || (deptNorm !== '' && oDept === deptNorm);
+                const divOk = (oDiv === 'all') || (divNorm !== '' && oDiv === divNorm);
+                const docOk = (oDoc === 'all') || (docNorm !== '' && oDoc === docNorm);
+
+                if (!deptOk || !divOk || !docOk) return;
+
+                const score = (oDept !== 'all' ? 4 : 0) + (oDiv !== 'all' ? 2 : 0) + (oDoc !== 'all' ? 1 : 0);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestMatch = ov;
+                }
+            });
+
+            if (bestMatch && Array.isArray(bestMatch.flow_roles) && bestMatch.flow_roles.length > 0) {
+                return { steps: bestMatch.flow_roles, isOverride: true, notes: bestMatch.notes || '' };
+            }
+
+            return { steps: approvalMatrix[selectedDoc] || ['DH', 'DC Center'], isOverride: false, notes: '' };
+        }
+
         function renderApprovalPreview() {
             const selectedDoc = $('input[name="type_of_doc"]:checked').val();
             if (!selectedDoc || !approvalMatrix[selectedDoc]) {
@@ -398,7 +432,13 @@
 
             const deptVal = ($('#dept').val() || '').trim();
             const divVal = ($('#div').val() || '').trim();
-            const steps = approvalMatrix[selectedDoc];
+            const resolved = resolveEffectiveFlow(selectedDoc, deptVal, divVal);
+            const steps = resolved.steps;
+
+            const overrideBadge = resolved.isOverride
+                ? `<span class="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300" title="${escHtml(resolved.notes || 'Menggunakan aturan pengecualian Master Approval')}">Alur Khusus (Override)</span>`
+                : '';
+
             const html = steps.map((role, idx) => {
                 const scope = getStepScopeText(role, deptVal, divVal);
                 const scopeTag = scope
@@ -408,7 +448,7 @@
                 const arrow = idx < steps.length - 1 ? '<span class="text-brand-400">&rarr;</span>' : '';
                 return badge + arrow;
             }).join('');
-            $previewEl.html(html);
+            $previewEl.html(overrideBadge + html);
         }
 
         const rfdDivCache = $('#div option').map(function() {
