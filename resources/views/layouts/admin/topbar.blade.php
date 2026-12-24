@@ -165,7 +165,7 @@
                     @endif
                     <span class="hidden text-left sm:block">
                         <span class="block text-sm font-medium leading-tight text-gray-800 dark:text-white/90">
-                            {{ $authUser?->username ?? 'User' }}
+                            {{ \Illuminate\Support\Str::before(trim((string) ($authUser?->username ?? 'User')), ' ') }}
                         </span>
                     </span>
                     <x-heroicon-o-chevron-down id="adminUserChevron" class="h-4 w-4 text-gray-500 transition-transform duration-200 dark:text-gray-400" />
