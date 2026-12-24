@@ -46,11 +46,27 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('ims.document-control.pdf', [$documentRequest, 'v' => $documentRequest->updated_at?->timestamp]) }}" target="_blank"
-                class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-theme-xs hover:bg-brand-600">
+            @if ($canViewAccessLogs ?? false)
+                <button type="button"
+                    onclick="openDocumentAccessLogModal('{{ route('ims.document-control.access-logs', $documentRequest) }}', '{{ $documentRequest->req_number }}')"
+                    title="Lihat riwayat siapa saja yang view / download"
+                    class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 cursor-pointer">
+                    <span>View: {{ $accessCounts['views'] ?? 0 }}</span>
+                    <span class="text-gray-300 dark:text-gray-600">|</span>
+                    <span class="text-emerald-600 dark:text-emerald-400">Download: {{ $accessCounts['downloads'] ?? 0 }}</span>
+                </button>
+            @else
+                <span class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-medium text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                    <span>View: {{ $accessCounts['views'] ?? 0 }}</span>
+                    <span class="text-gray-300 dark:text-gray-600">|</span>
+                    <span>Download: {{ $accessCounts['downloads'] ?? 0 }}</span>
+                </span>
+            @endif
+            <button type="button" onclick="openPdfReviewModal('rfd')"
+                class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-theme-xs hover:bg-brand-600 cursor-pointer">
                 <x-heroicon-o-printer class="h-4 w-4" />
-                Cetak Form RFD (PDF)
-            </a>
+                Form RFD (PDF)
+            </button>
             <button type="button" onclick="openPdfReviewModal('attachment')"
                 class="inline-flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 cursor-pointer">
                 <x-heroicon-o-eye class="h-4 w-4" />
@@ -287,21 +303,27 @@
                     </div>
                 </div>
 
-                <div id="inlinePdfBody">
-                    <iframe id="inlinePdfFrame"
-                        src="{{ route('ims.document-control.download', $documentRequest) }}#toolbar=1&navpanes=0&view=FitH"
-                        class="h-[520px] w-full border-0 bg-gray-100 dark:bg-gray-900"
-                        title="Review Dokumen PDF"></iframe>
-                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-xs text-gray-500 dark:border-gray-800 dark:bg-white/[0.02] dark:text-gray-400">
-                        <span>Preview tampil langsung di halaman tanpa mengunduh file.</span>
-                        <div class="flex items-center gap-3">
-                            <a id="inlinePdfOpenNewTab" href="{{ route('ims.document-control.download', $documentRequest) }}" target="_blank"
-                                class="font-semibold text-brand-600 hover:underline dark:text-brand-400">
-                                Buka di Tab Baru
-                            </a>
-                            <a href="{{ route('ims.document-control.download', [$documentRequest, 'download' => 1]) }}"
-                                class="font-semibold text-gray-700 hover:underline dark:text-gray-200">
-                                Unduh Lampiran
+                <div id="inlinePdfBody" class="p-6">
+                    <div class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-gray-50/70 p-8 text-center dark:border-gray-800 dark:bg-white/[0.02]">
+                        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
+                            <x-heroicon-o-document-text class="h-6 w-6" />
+                        </div>
+                        <h3 id="inlinePdfCardTitle" class="mt-3 text-sm font-bold text-gray-900 dark:text-white">
+                            Lampiran Dokumen Siap Direview
+                        </h3>
+                        <p class="mt-1 max-w-md text-xs text-gray-500 dark:text-gray-400">
+                            Dokumen ditampilkan menggunakan Custom PDF Viewer (dengan watermark NIK) agar setiap aktivitas View dan Download tercatat akurat.
+                        </p>
+                        <div class="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                            <button type="button" onclick="openPdfReviewModal(currentInlinePdfTab)"
+                                class="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2 text-xs font-semibold text-white shadow-theme-xs hover:bg-brand-600 cursor-pointer">
+                                <x-heroicon-o-eye class="h-4 w-4" />
+                                Buka PDF Viewer
+                            </button>
+                            <a id="inlinePdfDownloadBtn" href="{{ route('ims.document-control.download', [$documentRequest, 'download' => 1]) }}"
+                                class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                <x-heroicon-o-arrow-down-tray class="h-4 w-4" />
+                                Download File
                             </a>
                         </div>
                     </div>
@@ -534,61 +556,21 @@
         </div>
     @endif
 
-    <!-- Modal: Full-Width Review PDF -->
-    <div id="pdfReviewModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-gray-900/75 p-4 backdrop-blur-sm">
-        <div class="flex h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-theme-xl dark:border-gray-800 dark:bg-gray-900">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-6 py-4 dark:border-gray-800">
-                <div class="flex flex-wrap items-center gap-3">
-                    <h3 class="text-base font-bold text-gray-900 dark:text-white">Review Dokumen PDF &mdash; {{ $documentRequest->req_number }}</h3>
-                    <div class="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-800">
-                        <button type="button" data-modal-pdf-tab="attachment" onclick="switchModalPdfTab('attachment')"
-                            class="modal-pdf-tab rounded-lg bg-white px-3 py-1 text-xs font-semibold text-brand-600 shadow-xs dark:bg-gray-900 dark:text-brand-400 cursor-pointer">
-                            Lampiran Dokumen
-                        </button>
-                        <button type="button" data-modal-pdf-tab="rfd" onclick="switchModalPdfTab('rfd')"
-                            class="modal-pdf-tab rounded-lg px-3 py-1 text-xs font-medium text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white cursor-pointer">
-                            Form RFD (Pengesahan)
-                        </button>
-                    </div>
-                </div>
-
-                <div class="flex items-center gap-2">
-                    <a id="modalPdfNewTab" href="{{ route('ims.document-control.download', $documentRequest) }}" target="_blank"
-                        class="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                        Buka di Tab Baru
-                    </a>
-                    <a id="modalPdfDownload" href="{{ route('ims.document-control.download', [$documentRequest, 'download' => 1]) }}"
-                        class="rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300">
-                        Unduh
-                    </a>
-                    <button type="button" onclick="closePdfReviewModal()"
-                        class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 cursor-pointer"
-                        aria-label="Tutup">
-                        <x-heroicon-o-x-mark class="h-5 w-5" />
-                    </button>
-                </div>
-            </div>
-
-            <div class="flex-1 bg-gray-100 dark:bg-gray-950">
-                <iframe id="modalPdfFrame" src="about:blank" class="h-full w-full border-0" title="Review PDF Layar Lebar"></iframe>
-            </div>
-        </div>
-    </div>
-@endsection
-
 @push('scripts')
 <script>
     const pdfUrls = {
         attachmentInline: "{{ route('ims.document-control.download', $documentRequest) }}",
         attachmentDownload: "{{ route('ims.document-control.download', [$documentRequest, 'download' => 1]) }}",
         rfd: "{{ route('ims.document-control.pdf', [$documentRequest, 'v' => $documentRequest->updated_at?->timestamp]) }}",
+        rfdDownload: "{{ route('ims.document-control.pdf', [$documentRequest, 'download' => 1, 'v' => $documentRequest->updated_at?->timestamp]) }}",
     };
 
     let currentInlinePdfTab = 'attachment';
 
     function switchInlinePdfTab(tab) {
         currentInlinePdfTab = tab;
-        const targetUrl = tab === 'rfd' ? pdfUrls.rfd : pdfUrls.attachmentInline;
+        const downloadUrl = tab === 'rfd' ? pdfUrls.rfdDownload : pdfUrls.attachmentDownload;
+        const cardTitle = tab === 'rfd' ? 'Form RFD (Pengesahan) Siap Direview' : 'Lampiran Dokumen Siap Direview';
 
         $('.inline-pdf-tab').each(function() {
             const isActive = $(this).data('inline-pdf-tab') === tab;
@@ -602,72 +584,32 @@
             $('#toggleInlinePdfBtn').text('Sembunyikan');
         }
 
-        if (typeof window.showAppLoader === 'function') {
-            window.showAppLoader();
-        }
-
-        $('#inlinePdfFrame').attr('src', targetUrl + '#toolbar=1&navpanes=0&view=FitH');
-        $('#inlinePdfOpenNewTab').attr('href', targetUrl);
-    }
-
-    function switchModalPdfTab(tab) {
-        const inlineUrl = tab === 'rfd' ? pdfUrls.rfd : pdfUrls.attachmentInline;
-        const downloadUrl = tab === 'rfd' ? pdfUrls.rfd : pdfUrls.attachmentDownload;
-
-        $('.modal-pdf-tab').each(function() {
-            const isActive = $(this).data('modal-pdf-tab') === tab;
-            $(this)
-                .toggleClass('bg-white text-brand-600 shadow-xs dark:bg-gray-900 dark:text-brand-400 font-semibold', isActive)
-                .toggleClass('text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white font-medium', !isActive);
-        });
-
-        if (typeof window.showAppLoader === 'function') {
-            window.showAppLoader();
-        }
-
-        $('#modalPdfFrame').attr('src', inlineUrl + '#toolbar=1&navpanes=0&view=FitH');
-        $('#modalPdfNewTab').attr('href', inlineUrl);
-        $('#modalPdfDownload').attr('href', downloadUrl);
+        $('#inlinePdfCardTitle').text(cardTitle);
+        $('#inlinePdfDownloadBtn').attr('href', downloadUrl);
     }
 
     function openPdfReviewModal(tab = 'attachment') {
-        $('#pdfReviewModal').removeClass('hidden').addClass('flex');
-        switchModalPdfTab(tab);
-    }
+        const isRfd = tab === 'rfd';
+        const title = isRfd
+            ? "Form RFD (Pengesahan) — {{ $documentRequest->req_number }}"
+            : "Lampiran Dokumen — {{ $documentRequest->req_number }}";
 
-    function closePdfReviewModal() {
-        if (typeof window.hideAppLoader === 'function') {
-            window.hideAppLoader();
+        if (typeof window.openCustomPdfViewer === 'function') {
+            window.openCustomPdfViewer({
+                title: title,
+                streamUrl: isRfd ? pdfUrls.rfd : pdfUrls.attachmentInline,
+                downloadUrl: isRfd ? pdfUrls.rfdDownload : pdfUrls.attachmentDownload,
+                isPdf: true
+            });
         }
-        $('#pdfReviewModal').addClass('hidden').removeClass('flex');
-        $('#modalPdfFrame').attr('src', 'about:blank');
     }
 
     $(document).ready(function() {
-        $('#inlinePdfFrame, #modalPdfFrame').on('load error', function() {
-            const src = $(this).attr('src') || '';
-            if (src !== '' && src !== 'about:blank' && typeof window.hideAppLoader === 'function') {
-                window.hideAppLoader();
-            }
-        });
-
         $('#toggleInlinePdfBtn').on('click', function() {
             const $body = $('#inlinePdfBody');
             const willHide = !$body.hasClass('hidden');
             $body.toggleClass('hidden', willHide);
             $(this).text(willHide ? 'Tampilkan' : 'Sembunyikan');
-        });
-
-        $('#pdfReviewModal').on('click', function(e) {
-            if (e.target === this) {
-                closePdfReviewModal();
-            }
-        });
-
-        $(document).on('keydown', function(e) {
-            if (e.key === 'Escape' && !$('#pdfReviewModal').hasClass('hidden')) {
-                closePdfReviewModal();
-            }
         });
         function showAjaxError(xhr) {
             let htmlMsg = xhr.responseJSON?.message || 'Terjadi kesalahan saat memproses permintaan.';

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\IMS\ImsDocumentRequest;
 use App\Models\IMS\ImsMasterDocument;
 use App\Models\IMS\ImsNotification;
+use App\Services\IMS\DocumentAccessLogService;
 use App\Services\IMS\DocumentControlService;
 use App\Services\IMS\DocumentHistoryService;
 use App\Services\IMS\PdfWatermarkService;
@@ -22,7 +23,8 @@ class DocumentControlController extends Controller
         protected DocumentControlService $service,
         protected OrganizationMasterService $orgService,
         protected DocumentHistoryService $historyService,
-        protected PdfWatermarkService $watermarkService
+        protected PdfWatermarkService $watermarkService,
+        protected DocumentAccessLogService $accessLogService
     ) {
     }
 
@@ -345,6 +347,8 @@ class DocumentControlController extends Controller
         $documentHistory = $linkedMaster
             ? $this->historyService->getTimelineForDocument($linkedMaster)
             : [];
+        $accessCounts = $this->accessLogService->getCountsForTypes(['rfd_attachment', 'rfd_form'], (int) $documentRequest->id);
+        $canViewAccessLogs = $this->service->isDcCenterUser($user);
 
         return view('ims.document_control.show', compact(
             'documentRequest',
@@ -352,7 +356,9 @@ class DocumentControlController extends Controller
             'canResubmit',
             'stepApprovers',
             'maxRevisions',
-            'documentHistory'
+            'documentHistory',
+            'accessCounts',
+            'canViewAccessLogs'
         ));
     }
 
@@ -465,7 +471,19 @@ class DocumentControlController extends Controller
 
         $fullPath = Storage::disk('public')->path($documentRequest->file_path);
         $filename = $documentRequest->original_file_name ?: ($documentRequest->req_number . '.pdf');
-        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+        $isDownload = $request->boolean('download');
+        $disposition = $isDownload ? 'attachment' : 'inline';
+
+        $this->accessLogService->record(
+            'rfd_attachment',
+            (int) $documentRequest->id,
+            $isDownload ? 'download' : 'view',
+            Auth::user(),
+            $documentRequest->doc_number,
+            $documentRequest->doc_title,
+            $request->ip(),
+            $request->hasHeader('Range')
+        );
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -489,7 +507,19 @@ class DocumentControlController extends Controller
 
         $fullPath = Storage::disk('public')->path($path);
         $filename = $documentRequest->req_number . '.pdf';
-        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+        $isDownload = $request->boolean('download');
+        $disposition = $isDownload ? 'attachment' : 'inline';
+
+        $this->accessLogService->record(
+            'rfd_form',
+            (int) $documentRequest->id,
+            $isDownload ? 'download' : 'view',
+            Auth::user(),
+            $documentRequest->doc_number,
+            $documentRequest->doc_title,
+            $request->ip(),
+            $request->hasHeader('Range')
+        );
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -498,6 +528,27 @@ class DocumentControlController extends Controller
             Auth::user(),
             $documentRequest
         );
+    }
+
+    /**
+     * Return historical view & download access logs for Admin and DC Center.
+     */
+    public function accessLogs(ImsDocumentRequest $documentRequest)
+    {
+        abort_unless(
+            $this->service->isDcCenterUser(Auth::user()),
+            403,
+            'Riwayat akses dokumen hanya dapat dilihat oleh Admin atau DC Center.'
+        );
+
+        $result = $this->accessLogService->getLogsForDocument(['rfd_attachment', 'rfd_form'], (int) $documentRequest->id);
+
+        return response()->json([
+            'success' => true,
+            'title' => "{$documentRequest->req_number} — {$documentRequest->doc_title}",
+            'summary' => $result['summary'],
+            'logs' => $result['logs'],
+        ]);
     }
 
     /**

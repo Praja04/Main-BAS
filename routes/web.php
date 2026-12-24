@@ -108,6 +108,7 @@ Route::middleware('auth')->group(function () {
                 Route::get('/data/{tab}', [\App\Http\Controllers\IMS\MlodController::class, 'data'])->name('data');
                 Route::get('/json', [\App\Http\Controllers\IMS\DocumentControlController::class, 'mlodList'])->name('json');
                 Route::get('/template/{tab}', [\App\Http\Controllers\IMS\MlodController::class, 'downloadTemplate'])->name('template');
+                Route::get('/access-logs/{type}/{id}', [\App\Http\Controllers\IMS\MlodController::class, 'accessLogs'])->name('access-logs');
 
                 // MLOD Internal
                 Route::post('/internal', [\App\Http\Controllers\IMS\MlodController::class, 'storeInternal'])->name('internal.store');
@@ -143,6 +144,8 @@ Route::middleware('auth')->group(function () {
                 Route::get('/archive/{document}/download', [\App\Http\Controllers\IMS\MlodController::class, 'downloadArchiveFile'])->name('archive.download');
                 Route::delete('/archive/{document}', [\App\Http\Controllers\IMS\MlodController::class, 'destroyArchive'])->name('archive.destroy');
             });
+
+            Route::get('/{documentRequest}/access-logs', [\App\Http\Controllers\IMS\DocumentControlController::class, 'accessLogs'])->name('access-logs');
 
             Route::get('/{documentRequest}', [\App\Http\Controllers\IMS\DocumentControlController::class, 'show'])->name('show');
             Route::post('/{documentRequest}/approve', [\App\Http\Controllers\IMS\DocumentControlController::class, 'approve'])->name('approve');

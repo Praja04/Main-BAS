@@ -19,6 +19,11 @@ class DashboardController extends Controller
     public function index()
     {
         $totalMasterDocs = ImsMasterDocument::whereIn('status', ['Aktif', 'Active'])->count();
+        $mlodWithFileCount = ImsMasterDocument::whereIn('status', ['Aktif', 'Active'])
+            ->whereNotNull('file_path')
+            ->where('file_path', '!=', '')
+            ->count();
+        $mlodWithoutFileCount = max(0, $totalMasterDocs - $mlodWithFileCount);
         $pendingCount = ImsDocumentRequest::whereIn('status', ['Pending', 'In Progress'])->count();
         $completedCount = ImsDocumentRequest::where('status', 'Completed')->count();
         $revisionOrRejectedCount = ImsDocumentRequest::whereIn('status', ['Revision', 'Rejected'])->count();
@@ -30,6 +35,8 @@ class DashboardController extends Controller
 
         return view('ims.dashboard', compact(
             'totalMasterDocs',
+            'mlodWithFileCount',
+            'mlodWithoutFileCount',
             'pendingCount',
             'completedCount',
             'revisionOrRejectedCount',

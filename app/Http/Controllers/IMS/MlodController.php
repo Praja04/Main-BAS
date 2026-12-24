@@ -8,6 +8,7 @@ use App\Models\IMS\ImsDocumentHistory;
 use App\Models\IMS\ImsDocumentRequest;
 use App\Models\IMS\ImsExternalDocument;
 use App\Models\IMS\ImsMasterDocument;
+use App\Services\IMS\DocumentAccessLogService;
 use App\Services\IMS\DocumentControlService;
 use App\Services\IMS\DocumentHistoryService;
 use App\Services\IMS\MlodImportService;
@@ -27,7 +28,8 @@ class MlodController extends Controller
         protected MlodImportService $importService,
         protected OrganizationMasterService $orgService,
         protected DocumentHistoryService $historyService,
-        protected PdfWatermarkService $watermarkService
+        protected PdfWatermarkService $watermarkService,
+        protected DocumentAccessLogService $accessLogService
     ) {
     }
 
@@ -383,7 +385,9 @@ class MlodController extends Controller
                     ->pluck('aggregate', 'master_document_id')
                 : collect();
 
-            $rows = $docs->map(function (ImsMasterDocument $doc) use ($canManage, $relatedRequests, $historyCounts) {
+            $accessCounts = $this->accessLogService->getCountsMap('mlod_internal', $docIds);
+
+            $rows = $docs->map(function (ImsMasterDocument $doc) use ($canManage, $relatedRequests, $historyCounts, $accessCounts) {
                 $isAktif = in_array($doc->status, ['Aktif', 'Active'], true);
                 $relatedCount = $relatedRequests->filter(
                     fn (ImsDocumentRequest $req) => (int) $req->master_document_id === (int) $doc->id
@@ -394,6 +398,9 @@ class MlodController extends Controller
                 if ($historyCount === 0) {
                     $historyCount = max(1, $relatedCount);
                 }
+
+                $counts = $accessCounts[$doc->id] ?? ['views' => 0, 'downloads' => 0];
+                $fileNameCheck = (string) ($doc->original_file_name ?: $doc->file_path);
 
                 return [
                     'id' => $doc->id,
@@ -410,8 +417,13 @@ class MlodController extends Controller
                     'status' => $isAktif ? 'Aktif' : 'Tidak Aktif',
                     'pic' => $doc->pic,
                     'has_file' => (bool) $doc->file_path,
+                    'is_pdf' => $doc->file_path ? str_ends_with(strtolower($fileNameCheck), '.pdf') : false,
+                    'stream_url' => $doc->file_path ? route('ims.document-control.mlod.internal.view', $doc) : null,
                     'view_url' => $doc->file_path ? route('ims.document-control.mlod.internal.view', $doc) : null,
                     'download_url' => $doc->file_path ? route('ims.document-control.mlod.internal.download', $doc) : null,
+                    'view_count' => $counts['views'],
+                    'download_count' => $counts['downloads'],
+                    'access_logs_url' => $canManage ? route('ims.document-control.mlod.access-logs', ['type' => 'internal', 'id' => $doc->id]) : null,
                     'history_url' => route('ims.document-control.mlod.internal.history', $doc),
                     'history_count' => $historyCount,
                     'update_url' => $canManage ? route('ims.document-control.mlod.internal.update', $doc) : null,
@@ -436,17 +448,30 @@ class MlodController extends Controller
                 $query->whereIn('year_of_issue', $yearFilters);
             }
 
-            $rows = $query->get()->map(fn (ImsExternalDocument $doc) => [
-                'id' => $doc->id,
-                'year_of_issue' => $doc->year_of_issue,
-                'doc_title' => $doc->doc_title,
-                'source' => $doc->source,
-                'status' => $doc->status,
-                'has_file' => (bool) $doc->file_path,
-                'download_url' => $doc->file_path ? route('ims.document-control.mlod.external.download', $doc) : null,
-                'update_url' => $canManage ? route('ims.document-control.mlod.external.update', $doc) : null,
-                'delete_url' => $canManage ? route('ims.document-control.mlod.external.destroy', $doc) : null,
-            ])->values();
+            $docs = $query->get();
+            $accessCounts = $this->accessLogService->getCountsMap('mlod_external', $docs->pluck('id')->all());
+
+            $rows = $docs->map(function (ImsExternalDocument $doc) use ($canManage, $accessCounts) {
+                $counts = $accessCounts[$doc->id] ?? ['views' => 0, 'downloads' => 0];
+                $fileNameCheck = (string) ($doc->original_file_name ?: $doc->file_path);
+
+                return [
+                    'id' => $doc->id,
+                    'year_of_issue' => $doc->year_of_issue,
+                    'doc_title' => $doc->doc_title,
+                    'source' => $doc->source,
+                    'status' => $doc->status,
+                    'has_file' => (bool) $doc->file_path,
+                    'is_pdf' => $doc->file_path ? str_ends_with(strtolower($fileNameCheck), '.pdf') : false,
+                    'stream_url' => $doc->file_path ? route('ims.document-control.mlod.external.download', $doc) : null,
+                    'download_url' => $doc->file_path ? route('ims.document-control.mlod.external.download', ['document' => $doc, 'download' => 1]) : null,
+                    'view_count' => $counts['views'],
+                    'download_count' => $counts['downloads'],
+                    'access_logs_url' => $canManage ? route('ims.document-control.mlod.access-logs', ['type' => 'external', 'id' => $doc->id]) : null,
+                    'update_url' => $canManage ? route('ims.document-control.mlod.external.update', $doc) : null,
+                    'delete_url' => $canManage ? route('ims.document-control.mlod.external.destroy', $doc) : null,
+                ];
+            })->values();
         } else {
             $query = ImsArchiveDocument::query()->orderByDesc('year')->orderBy('doc_title');
             if ($statusFilter !== '') {
@@ -464,17 +489,30 @@ class MlodController extends Controller
                 $query->whereIn('year', $yearFilters);
             }
 
-            $rows = $query->get()->map(fn (ImsArchiveDocument $doc) => [
-                'id' => $doc->id,
-                'year' => $doc->year,
-                'doc_title' => $doc->doc_title,
-                'source' => $doc->source,
-                'status' => $doc->status,
-                'has_file' => (bool) $doc->file_path,
-                'download_url' => $doc->file_path ? route('ims.document-control.mlod.archive.download', $doc) : null,
-                'update_url' => $canManage ? route('ims.document-control.mlod.archive.update', $doc) : null,
-                'delete_url' => $canManage ? route('ims.document-control.mlod.archive.destroy', $doc) : null,
-            ])->values();
+            $docs = $query->get();
+            $accessCounts = $this->accessLogService->getCountsMap('mlod_archive', $docs->pluck('id')->all());
+
+            $rows = $docs->map(function (ImsArchiveDocument $doc) use ($canManage, $accessCounts) {
+                $counts = $accessCounts[$doc->id] ?? ['views' => 0, 'downloads' => 0];
+                $fileNameCheck = (string) ($doc->original_file_name ?: $doc->file_path);
+
+                return [
+                    'id' => $doc->id,
+                    'year' => $doc->year,
+                    'doc_title' => $doc->doc_title,
+                    'source' => $doc->source,
+                    'status' => $doc->status,
+                    'has_file' => (bool) $doc->file_path,
+                    'is_pdf' => $doc->file_path ? str_ends_with(strtolower($fileNameCheck), '.pdf') : false,
+                    'stream_url' => $doc->file_path ? route('ims.document-control.mlod.archive.download', $doc) : null,
+                    'download_url' => $doc->file_path ? route('ims.document-control.mlod.archive.download', ['document' => $doc, 'download' => 1]) : null,
+                    'view_count' => $counts['views'],
+                    'download_count' => $counts['downloads'],
+                    'access_logs_url' => $canManage ? route('ims.document-control.mlod.access-logs', ['type' => 'archive', 'id' => $doc->id]) : null,
+                    'update_url' => $canManage ? route('ims.document-control.mlod.archive.update', $doc) : null,
+                    'delete_url' => $canManage ? route('ims.document-control.mlod.archive.destroy', $doc) : null,
+                ];
+            })->values();
         }
 
         return response()->json([
@@ -700,7 +738,7 @@ class MlodController extends Controller
         ]);
     }
 
-    public function viewHistoryFile(ImsDocumentHistory $history)
+    public function viewHistoryFile(Request $request, ImsDocumentHistory $history)
     {
         if (!$history->file_path || !Storage::disk('public')->exists($history->file_path)) {
             abort(404, 'File versi historis tidak ditemukan.');
@@ -709,6 +747,17 @@ class MlodController extends Controller
         $history->loadMissing(['documentRequest', 'masterDocument']);
         $fullPath = Storage::disk('public')->path($history->file_path);
         $filename = $history->original_file_name ?: $this->sanitizeFilename($history->doc_number . '-rev' . $history->revision_number . '.pdf');
+
+        $this->accessLogService->record(
+            'mlod_internal',
+            (int) ($history->master_document_id ?: $history->id),
+            'view',
+            Auth::user(),
+            $history->doc_number,
+            $history->doc_title,
+            $request->ip(),
+            $request->hasHeader('Range')
+        );
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -719,7 +768,7 @@ class MlodController extends Controller
         );
     }
 
-    public function downloadHistoryFile(ImsDocumentHistory $history)
+    public function downloadHistoryFile(Request $request, ImsDocumentHistory $history)
     {
         if (!$history->file_path || !Storage::disk('public')->exists($history->file_path)) {
             abort(404, 'File versi historis tidak ditemukan.');
@@ -728,6 +777,16 @@ class MlodController extends Controller
         $history->loadMissing(['documentRequest', 'masterDocument']);
         $fullPath = Storage::disk('public')->path($history->file_path);
         $filename = $history->original_file_name ?: $this->sanitizeFilename($history->doc_number . '-rev' . $history->revision_number . '.pdf');
+
+        $this->accessLogService->record(
+            'mlod_internal',
+            (int) ($history->master_document_id ?: $history->id),
+            'download',
+            Auth::user(),
+            $history->doc_number,
+            $history->doc_title,
+            $request->ip()
+        );
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -738,7 +797,7 @@ class MlodController extends Controller
         );
     }
 
-    public function viewInternalFile(ImsMasterDocument $document)
+    public function viewInternalFile(Request $request, ImsMasterDocument $document)
     {
         if (!$document->file_path || !Storage::disk('public')->exists($document->file_path)) {
             abort(404, 'File dokumen tidak ditemukan.');
@@ -746,6 +805,17 @@ class MlodController extends Controller
 
         $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: $this->sanitizeFilename($document->doc_number . '.pdf');
+
+        $this->accessLogService->record(
+            'mlod_internal',
+            (int) $document->id,
+            'view',
+            Auth::user(),
+            $document->doc_number,
+            $document->doc_title,
+            $request->ip(),
+            $request->hasHeader('Range')
+        );
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -756,7 +826,7 @@ class MlodController extends Controller
         );
     }
 
-    public function downloadInternalFile(ImsMasterDocument $document)
+    public function downloadInternalFile(Request $request, ImsMasterDocument $document)
     {
         if (!$document->file_path || !Storage::disk('public')->exists($document->file_path)) {
             abort(404, 'File dokumen tidak ditemukan.');
@@ -765,6 +835,16 @@ class MlodController extends Controller
         $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: $this->sanitizeFilename($document->doc_number . '.pdf');
 
+        $this->accessLogService->record(
+            'mlod_internal',
+            (int) $document->id,
+            'download',
+            Auth::user(),
+            $document->doc_number,
+            $document->doc_title,
+            $request->ip()
+        );
+
         return $this->watermarkService->buildFileResponse(
             $fullPath,
             $filename,
@@ -772,6 +852,36 @@ class MlodController extends Controller
             Auth::user(),
             $document
         );
+    }
+
+    public function accessLogs(string $type, int $id)
+    {
+        $this->authorizeImsUser();
+
+        if (!in_array($type, ['internal', 'external', 'archive'], true)) {
+            abort(404);
+        }
+
+        $docType = match ($type) {
+            'internal' => 'mlod_internal',
+            'external' => 'mlod_external',
+            'archive' => 'mlod_archive',
+        };
+
+        $title = match ($type) {
+            'internal' => optional(ImsMasterDocument::find($id), fn ($d) => "{$d->doc_number} — {$d->doc_title}") ?? 'MLOD Internal',
+            'external' => optional(ImsExternalDocument::find($id), fn ($d) => $d->doc_title) ?? 'MLOD External',
+            'archive' => optional(ImsArchiveDocument::find($id), fn ($d) => $d->doc_title) ?? 'MLOD Archive',
+        };
+
+        $result = $this->accessLogService->getLogsForDocument([$docType], $id);
+
+        return response()->json([
+            'success' => true,
+            'title' => $title,
+            'summary' => $result['summary'],
+            'logs' => $result['logs'],
+        ]);
     }
 
     protected function sanitizeFilename(string $name): string
@@ -961,9 +1071,21 @@ class MlodController extends Controller
 
         $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: ('external-' . $document->id . '.pdf');
-        $disposition = (!$request->boolean('download') && $this->watermarkService->isPdfFile($fullPath, $filename))
+        $isDownload = $request->boolean('download');
+        $disposition = (!$isDownload && $this->watermarkService->isPdfFile($fullPath, $filename))
             ? 'inline'
             : 'attachment';
+
+        $this->accessLogService->record(
+            'mlod_external',
+            (int) $document->id,
+            $isDownload ? 'download' : 'view',
+            Auth::user(),
+            null,
+            $document->doc_title,
+            $request->ip(),
+            $request->hasHeader('Range')
+        );
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,
@@ -1153,9 +1275,21 @@ class MlodController extends Controller
 
         $fullPath = Storage::disk('public')->path($document->file_path);
         $filename = $document->original_file_name ?: ('archive-' . $document->id . '.pdf');
-        $disposition = (!$request->boolean('download') && $this->watermarkService->isPdfFile($fullPath, $filename))
+        $isDownload = $request->boolean('download');
+        $disposition = (!$isDownload && $this->watermarkService->isPdfFile($fullPath, $filename))
             ? 'inline'
             : 'attachment';
+
+        $this->accessLogService->record(
+            'mlod_archive',
+            (int) $document->id,
+            $isDownload ? 'download' : 'view',
+            Auth::user(),
+            null,
+            $document->doc_title,
+            $request->ip(),
+            $request->hasHeader('Range')
+        );
 
         return $this->watermarkService->buildFileResponse(
             $fullPath,

@@ -85,6 +85,14 @@
             <div class="mt-4">
                 <span class="text-sm text-gray-500 dark:text-gray-400">Active MLOD Documents</span>
                 <h3 class="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{{ $totalMasterDocs }}</h3>
+                <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                    <span class="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                        Ada File: {{ $mlodWithFileCount }}
+                    </span>
+                    <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                        Belum Ada File: {{ $mlodWithoutFileCount }}
+                    </span>
+                </div>
             </div>
         </div>
 

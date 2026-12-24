@@ -249,6 +249,7 @@
     </script>
 
     @include('partials.global-loader')
+    @include('ims.partials.pdf-viewer-modal')
 
     @yield('scripts')
     @stack('scripts')

@@ -1218,8 +1218,9 @@
                         'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' :
                         'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400';
                     const fileBtns = row.has_file ?
-                        `<a href="${escHtml(row.view_url)}" target="_blank" title="Buka / Unduh PDF" aria-label="Buka / Unduh PDF" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">${iconDownload}</a>` :
+                        `<button type="button" onclick="openMlodDocumentViewer('internal', ${row.id})" title="Preview / Download PDF" aria-label="Preview / Download PDF" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer">${iconDownload}</button>` :
                         `<span class="px-1 text-[11px] text-gray-400" title="Belum ada file">-</span>`;
+                    const accessStatsHtml = renderAccessStatsBadge('internal', row);
                     const historyCount = Number(row.history_count || 0);
                     const historyTitle = `Riwayat Dokumen${historyCount > 0 ? ` (${historyCount})` : ''}`;
                     const historyBtn =
@@ -1234,6 +1235,7 @@
                                 <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">${escHtml(row.type_of_doc)}</span>
                             </div>
                             <div class="mt-0.5 text-xs text-gray-600 dark:text-gray-300">${escHtml(row.doc_title)}</div>
+                            ${accessStatsHtml}
                         </td>
                         <td class="px-3 py-2.5 break-words">
                             <div class="font-medium text-gray-800 dark:text-gray-200">${escHtml(row.dept || '-')}</div>
@@ -1247,8 +1249,8 @@
                         <td class="px-3 py-2.5"><span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
                         <td class="px-2 py-2.5 text-center">
                             <div class="inline-flex items-center justify-center gap-1">${fileBtns}${historyBtn}${canManageMlod ? `
-                                                <button type="button" onclick="openInternalModal('edit', ${row.id})" title="Edit Data" aria-label="Edit Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">${iconEdit}</button>
-                                                <button type="button" onclick="deleteMlodRow('internal', ${row.id})" title="Hapus Data" aria-label="Hapus Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">${iconDelete}</button>` : ''}
+                                                    <button type="button" onclick="openInternalModal('edit', ${row.id})" title="Edit Data" aria-label="Edit Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">${iconEdit}</button>
+                                                    <button type="button" onclick="deleteMlodRow('internal', ${row.id})" title="Hapus Data" aria-label="Hapus Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">${iconDelete}</button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -1259,10 +1261,11 @@
                         'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' :
                         'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400';
                     const dl = row.has_file ?
-                        `<a href="${escHtml(row.download_url)}" target="_blank" title="Buka / Unduh Dokumen" aria-label="Buka / Unduh Dokumen" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">${iconDownload}</a>` :
+                        `<button type="button" onclick="openMlodDocumentViewer('external', ${row.id})" title="Preview / Download Dokumen" aria-label="Preview / Download Dokumen" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer">${iconDownload}</button>` :
                         (!canManageMlod ?
                             '<span class="px-1 text-[11px] text-gray-400" title="Belum ada file">-</span>' : ''
                         );
+                    const accessStatsHtml = renderAccessStatsBadge('external', row);
 
                     return `
                     <tr class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
@@ -1270,13 +1273,14 @@
                         <td class="px-3 py-2.5 break-words">
                             <div class="font-medium text-gray-900 dark:text-white">${escHtml(row.doc_title)}</div>
                             <div class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">Tahun Terbit: ${escHtml(row.year_of_issue)}</div>
+                            ${accessStatsHtml}
                         </td>
                         <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300 break-words">${escHtml(row.source)}</td>
                         <td class="px-3 py-2.5"><span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
                         <td class="px-3 py-2.5 text-center">
                             <div class="inline-flex items-center justify-center gap-1">${dl}${canManageMlod ? `
-                                                <button type="button" onclick="openExternalModal('edit', ${row.id})" title="Edit Data" aria-label="Edit Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">${iconEdit}</button>
-                                                <button type="button" onclick="deleteMlodRow('external', ${row.id})" title="Hapus Data" aria-label="Hapus Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">${iconDelete}</button>` : ''}
+                                                    <button type="button" onclick="openExternalModal('edit', ${row.id})" title="Edit Data" aria-label="Edit Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">${iconEdit}</button>
+                                                    <button type="button" onclick="deleteMlodRow('external', ${row.id})" title="Hapus Data" aria-label="Hapus Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">${iconDelete}</button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -1290,10 +1294,11 @@
                         'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400';
 
                     const dl = row.has_file ?
-                        `<a href="${escHtml(row.download_url)}" target="_blank" title="Buka / Unduh Dokumen" aria-label="Buka / Unduh Dokumen" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">${iconDownload}</a>` :
+                        `<button type="button" onclick="openMlodDocumentViewer('archive', ${row.id})" title="Preview / Download Dokumen" aria-label="Preview / Download Dokumen" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer">${iconDownload}</button>` :
                         (!canManageMlod ?
                             '<span class="px-1 text-[11px] text-gray-400" title="Belum ada file">-</span>' : ''
                         );
+                    const accessStatsHtml = renderAccessStatsBadge('archive', row);
 
                     return `
                     <tr class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02]">
@@ -1301,13 +1306,14 @@
                         <td class="px-3 py-2.5 break-words">
                             <div class="font-medium text-gray-900 dark:text-white">${escHtml(row.doc_title)}</div>
                             <div class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">Tahun: ${escHtml(row.year)}</div>
+                            ${accessStatsHtml}
                         </td>
                         <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300 break-words">${escHtml(row.source)}</td>
                         <td class="px-3 py-2.5"><span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}">${escHtml(row.status)}</span></td>
                         <td class="px-3 py-2.5 text-center">
                             <div class="inline-flex items-center justify-center gap-1">${dl}${canManageMlod ? `
-                                                <button type="button" onclick="openArchiveModal('edit', ${row.id})" title="Edit Data" aria-label="Edit Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">${iconEdit}</button>
-                                                <button type="button" onclick="deleteMlodRow('archive', ${row.id})" title="Hapus Data" aria-label="Hapus Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">${iconDelete}</button>` : ''}
+                                                    <button type="button" onclick="openArchiveModal('edit', ${row.id})" title="Edit Data" aria-label="Edit Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 cursor-pointer">${iconEdit}</button>
+                                                    <button type="button" onclick="deleteMlodRow('archive', ${row.id})" title="Hapus Data" aria-label="Hapus Data" class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300 cursor-pointer">${iconDelete}</button>` : ''}
                             </div>
                         </td>
                     </tr>`;
@@ -1531,6 +1537,62 @@
             }
         }
 
+        function renderAccessStatsBadge(tab, row) {
+            const views = Number(row.view_count || 0);
+            const downloads = Number(row.download_count || 0);
+            const text = `View: ${views} &bull; Download: ${downloads}`;
+            const title = tab === 'internal' ?
+                `${row.doc_number || ''} — ${row.doc_title || ''}` :
+                (row.doc_title || '');
+
+            if (canManageMlod && row.access_logs_url) {
+                return `<div class="mt-1"><button type="button" onclick="openMlodAccessLogs('${tab}', ${row.id})" title="Lihat riwayat siapa saja yang view/download" class="inline-flex items-center gap-1 rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 hover:bg-brand-50 hover:text-brand-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-brand-500/15 dark:hover:text-brand-300 cursor-pointer">${text}</button></div>`;
+            }
+
+            return `<div class="mt-1"><span class="inline-flex items-center rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">${text}</span></div>`;
+        }
+
+        function openMlodAccessLogs(tab, id) {
+            const row = tab === 'internal' ? internalRows[id] : (tab === 'external' ? externalRows[id] : archiveRows[id]);
+            if (!row || !row.access_logs_url || typeof window.openDocumentAccessLogModal !== 'function') return;
+            const title = tab === 'internal' ?
+                `${row.doc_number || ''} — ${row.doc_title || ''}` :
+                (row.doc_title || '');
+            window.openDocumentAccessLogModal(row.access_logs_url, title);
+        }
+
+        function openMlodDocumentViewer(tab, id) {
+            const row = tab === 'internal' ? internalRows[id] : (tab === 'external' ? externalRows[id] : archiveRows[id]);
+            if (!row || !row.has_file || typeof window.openCustomPdfViewer !== 'function') return;
+
+            const title = tab === 'internal' ?
+                `${row.doc_number || ''} — ${row.doc_title || ''}` :
+                (row.doc_title || '');
+
+            window.openCustomPdfViewer({
+                title: title,
+                streamUrl: row.stream_url || row.view_url || row.download_url,
+                downloadUrl: row.download_url,
+                isPdf: row.is_pdf !== false,
+                onDownloaded: function() {
+                    reloadMlodTable(tab, false);
+                }
+            });
+        }
+
+        function openHistoryDocumentViewer(idx) {
+            const entries = window.currentHistoryEntries || [];
+            const entry = entries[idx];
+            if (!entry || !entry.has_file || typeof window.openCustomPdfViewer !== 'function') return;
+            window.openCustomPdfViewer({
+                title: `${entry.doc_number || ''} Rev.${entry.revision_number ?? 0}`,
+                streamUrl: entry.view_url,
+                downloadUrl: entry.download_url,
+                isPdf: true,
+                onDownloaded: () => reloadMlodTable('internal', false)
+            });
+        }
+
         function getHistoryEventBadgeClass(eventType) {
             switch (eventType) {
                 case 'Issued':
@@ -1566,6 +1628,7 @@
             $.get(row.history_url).done(function(res) {
                 const doc = res.document || {};
                 const items = res.history || [];
+                window.currentHistoryEntries = items;
 
                 $('#historyModalTitle').text(`Riwayat Dokumen: ${doc.doc_number || row.doc_number}`);
                 $('#historyModalBadge').text(`Versi Aktif: Rev. ${doc.revision_number ?? 0}`).removeClass('hidden');
@@ -1607,7 +1670,7 @@
                         '';
 
                     const fileActionsHtml = entry.has_file ?
-                        `<a href="${escHtml(entry.view_url)}" target="_blank" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Download</a>` :
+                        `<button type="button" onclick="openHistoryDocumentViewer(${idx})" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer">Preview / Download</button>` :
                         '';
 
                     return `
@@ -1634,11 +1697,11 @@
                             ${changesHtml}
 
                             ${(rfdLinkHtml || fileActionsHtml) ? `
-                                                <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5 dark:border-gray-800">
-                                                    ${fileActionsHtml}
-                                                    ${rfdLinkHtml}
-                                                    ${entry.original_file_name ? `<span class="ml-auto truncate text-[11px] text-gray-400">${escHtml(entry.original_file_name)}</span>` : ''}
-                                                </div>` : ''}
+                                                    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5 dark:border-gray-800">
+                                                        ${fileActionsHtml}
+                                                        ${rfdLinkHtml}
+                                                        ${entry.original_file_name ? `<span class="ml-auto truncate text-[11px] text-gray-400">${escHtml(entry.original_file_name)}</span>` : ''}
+                                                    </div>` : ''}
                         </div>`;
                 }).join('');
 
