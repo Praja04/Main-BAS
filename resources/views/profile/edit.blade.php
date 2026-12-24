@@ -59,13 +59,46 @@
             </div>
 
             <div>
-                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Department</label>
-                <input type="text" name="departemen" value="{{ old('departemen', $user->departemen) }}" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all" required>
+                <label for="profile_departemen" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Department</label>
+                @php
+                    $selectedDept = trim((string) old('departemen', $user->departemen ?? ''));
+                @endphp
+                <select name="departemen" id="profile_departemen"
+                    class="w-full px-4 py-2.5 border border-gray-200 bg-white rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all" required>
+                    <option value="">-- Pilih Departemen --</option>
+                    @foreach ($departments as $deptOption)
+                        <option value="{{ $deptOption }}" {{ strcasecmp($selectedDept, $deptOption) === 0 ? 'selected' : '' }}>
+                            {{ $deptOption }}
+                        </option>
+                    @endforeach
+                </select>
             </div>
 
             <div>
-                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Section (Bagian)</label>
-                <input type="text" name="bagian" value="{{ old('bagian', $user->bagian) }}" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all" required>
+                <label for="profile_bagian" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Divisi / Bagian</label>
+                @php
+                    $selectedBagian = trim((string) old('bagian', $user->bagian ?? ''));
+                @endphp
+                <select name="bagian" id="profile_bagian"
+                    class="w-full px-4 py-2.5 border border-gray-200 bg-white rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all" required>
+                    <option value="">-- Pilih Divisi / Bagian --</option>
+                    @if (isset($divisionItems) && $divisionItems->isNotEmpty())
+                        @foreach ($divisionItems as $divItem)
+                            <option value="{{ $divItem->name }}"
+                                data-dept-name="{{ $divItem->department?->name ?? '' }}"
+                                {{ strcasecmp($selectedBagian, $divItem->name) === 0 ? 'selected' : '' }}>
+                                {{ $divItem->name }}{{ $divItem->department ? ' (' . $divItem->department->name . ')' : '' }}
+                            </option>
+                        @endforeach
+                    @else
+                        @foreach ($divisions as $divOption)
+                            <option value="{{ $divOption }}" data-dept-name=""
+                                {{ strcasecmp($selectedBagian, $divOption) === 0 ? 'selected' : '' }}>
+                                {{ $divOption }}
+                            </option>
+                        @endforeach
+                    @endif
+                </select>
             </div>
         </div>
 
@@ -96,5 +129,65 @@
             reader.readAsDataURL(input.files[0]);
         }
     }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const deptSelect = document.getElementById('profile_departemen');
+        const divSelect = document.getElementById('profile_bagian');
+        if (!deptSelect || !divSelect) return;
+
+        const divCache = Array.from(divSelect.options).map(function(opt) {
+            return {
+                value: opt.value || '',
+                text: (opt.textContent || '').trim(),
+                deptName: (opt.getAttribute('data-dept-name') || '').trim().toLowerCase()
+            };
+        });
+
+        function filterProfileDivisions(preferredVal = null) {
+            const deptVal = (deptSelect.value || '').trim().toLowerCase();
+            const targetVal = preferredVal !== null ? preferredVal : (divSelect.value || '');
+            const targetNorm = String(targetVal).trim().toLowerCase();
+
+            divSelect.innerHTML = '';
+
+            let matchedValue = '';
+            const availableDivs = [];
+
+            divCache.forEach(function(item) {
+                if (item.value === '') {
+                    const opt = document.createElement('option');
+                    opt.value = '';
+                    opt.textContent = item.text;
+                    divSelect.appendChild(opt);
+                    return;
+                }
+
+                const matches = !deptVal || item.deptName === '' || item.deptName === deptVal;
+                if (matches) {
+                    const opt = document.createElement('option');
+                    opt.value = item.value;
+                    opt.textContent = item.text;
+                    divSelect.appendChild(opt);
+                    availableDivs.push(item.value);
+
+                    if (targetNorm !== '' && item.value.trim().toLowerCase() === targetNorm) {
+                        matchedValue = item.value;
+                    }
+                }
+            });
+
+            if (!matchedValue && deptVal !== '' && availableDivs.length === 1) {
+                matchedValue = availableDivs[0];
+            }
+
+            divSelect.value = matchedValue;
+        }
+
+        deptSelect.addEventListener('change', function() {
+            filterProfileDivisions();
+        });
+
+        filterProfileDivisions(@json(old('bagian', $user->bagian ?? '')));
+    });
 </script>
 @endsection
