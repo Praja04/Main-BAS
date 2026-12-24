@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('email')->nullable();
             $table->string('departemen', 100)->nullable();
             $table->string('bagian', 100)->nullable();
-            $table->integer('nik')->nullable();
+            $table->string('nik', 50)->nullable();
 
             $table->timestamps(); // created_at & updated_at
         });
