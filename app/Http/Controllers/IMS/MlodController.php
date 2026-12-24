@@ -515,7 +515,13 @@ class MlodController extends Controller
         if ($request->hasFile('file_upload')) {
             $file = $request->file('file_upload');
             $originalName = $file->getClientOriginalName();
-            $filePath = $file->storeAs('ims/mlod/internal', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+            $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+            $storedName = $this->importService->buildInternalStorageFilename(
+                (string) $validated['doc_number'],
+                (int) $validated['revision_number'],
+                $ext
+            );
+            $filePath = $file->storeAs('ims/mlod/internal', $storedName, 'public');
         }
 
         $doc = ImsMasterDocument::create([
@@ -583,7 +589,14 @@ class MlodController extends Controller
             }
             $file = $request->file('file_upload');
             $originalName = $file->getClientOriginalName();
-            $document->file_path = $file->storeAs('ims/mlod/internal', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+            $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+            $storedName = $this->importService->buildInternalStorageFilename(
+                (string) $validated['doc_number'],
+                (int) $validated['revision_number'],
+                $ext,
+                $document->file_path
+            );
+            $document->file_path = $file->storeAs('ims/mlod/internal', $storedName, 'public');
             $document->original_file_name = $originalName;
         }
 
@@ -841,7 +854,14 @@ class MlodController extends Controller
         if ($request->hasFile('file_upload')) {
             $file = $request->file('file_upload');
             $originalName = $file->getClientOriginalName();
-            $filePath = $file->storeAs('ims/mlod/external', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+            $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+            $storedName = $this->importService->buildTitledStorageFilename(
+                'ims/mlod/external',
+                (int) $validated['year_of_issue'],
+                (string) $validated['doc_title'],
+                $ext
+            );
+            $filePath = $file->storeAs('ims/mlod/external', $storedName, 'public');
         }
 
         ImsExternalDocument::create([
@@ -876,7 +896,15 @@ class MlodController extends Controller
             }
             $file = $request->file('file_upload');
             $originalName = $file->getClientOriginalName();
-            $document->file_path = $file->storeAs('ims/mlod/external', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+            $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+            $storedName = $this->importService->buildTitledStorageFilename(
+                'ims/mlod/external',
+                (int) $validated['year_of_issue'],
+                (string) $validated['doc_title'],
+                $ext,
+                $document->file_path
+            );
+            $document->file_path = $file->storeAs('ims/mlod/external', $storedName, 'public');
             $document->original_file_name = $originalName;
         }
 
@@ -908,8 +936,16 @@ class MlodController extends Controller
 
         $file = $request->file('file_upload');
         $originalName = $file->getClientOriginalName();
+        $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+        $storedName = $this->importService->buildTitledStorageFilename(
+            'ims/mlod/external',
+            (int) $document->year_of_issue,
+            (string) $document->doc_title,
+            $ext,
+            $document->file_path
+        );
         $document->update([
-            'file_path' => $file->storeAs('ims/mlod/external', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public'),
+            'file_path' => $file->storeAs('ims/mlod/external', $storedName, 'public'),
             'original_file_name' => $originalName,
             'updated_by' => Auth::id(),
         ]);
@@ -1010,7 +1046,14 @@ class MlodController extends Controller
         if ($request->hasFile('file_upload')) {
             $file = $request->file('file_upload');
             $originalName = $file->getClientOriginalName();
-            $filePath = $file->storeAs('ims/mlod/archive', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+            $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+            $storedName = $this->importService->buildTitledStorageFilename(
+                'ims/mlod/archive',
+                (int) $validated['year'],
+                (string) $validated['doc_title'],
+                $ext
+            );
+            $filePath = $file->storeAs('ims/mlod/archive', $storedName, 'public');
         }
 
         ImsArchiveDocument::create([
@@ -1045,7 +1088,15 @@ class MlodController extends Controller
             }
             $file = $request->file('file_upload');
             $originalName = $file->getClientOriginalName();
-            $document->file_path = $file->storeAs('ims/mlod/archive', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public');
+            $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+            $storedName = $this->importService->buildTitledStorageFilename(
+                'ims/mlod/archive',
+                (int) $validated['year'],
+                (string) $validated['doc_title'],
+                $ext,
+                $document->file_path
+            );
+            $document->file_path = $file->storeAs('ims/mlod/archive', $storedName, 'public');
             $document->original_file_name = $originalName;
         }
 
@@ -1077,8 +1128,16 @@ class MlodController extends Controller
 
         $file = $request->file('file_upload');
         $originalName = $file->getClientOriginalName();
+        $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+        $storedName = $this->importService->buildTitledStorageFilename(
+            'ims/mlod/archive',
+            (int) $document->year,
+            (string) $document->doc_title,
+            $ext,
+            $document->file_path
+        );
         $document->update([
-            'file_path' => $file->storeAs('ims/mlod/archive', time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName), 'public'),
+            'file_path' => $file->storeAs('ims/mlod/archive', $storedName, 'public'),
             'original_file_name' => $originalName,
             'updated_by' => Auth::id(),
         ]);

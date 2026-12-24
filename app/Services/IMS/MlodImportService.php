@@ -466,7 +466,13 @@ class MlodImportService
                 }
             }
 
-            $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+            $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+            $storedName = $this->buildInternalStorageFilename(
+                (string) $doc->doc_number,
+                (int) ($doc->revision_number ?? 0),
+                $ext,
+                $oldPath
+            );
             $path = $file->storeAs('ims/mlod/internal', $storedName, 'public');
 
             $doc->update([
@@ -517,7 +523,14 @@ class MlodImportService
                 if ($existing->file_path && Storage::disk('public')->exists($existing->file_path)) {
                     Storage::disk('public')->delete($existing->file_path);
                 }
-                $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+                $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+                $storedName = $this->buildTitledStorageFilename(
+                    'ims/mlod/external',
+                    (int) $existing->year_of_issue,
+                    (string) $existing->doc_title,
+                    $ext,
+                    $existing->file_path
+                );
                 $path = $file->storeAs('ims/mlod/external', $storedName, 'public');
 
                 $existing->update([
@@ -527,7 +540,13 @@ class MlodImportService
                 ]);
                 $matched++;
             } elseif (!empty($defaults['auto_create']) && $baseTitle !== '') {
-                $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+                $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+                $storedName = $this->buildTitledStorageFilename(
+                    'ims/mlod/external',
+                    (int) $defaults['year_of_issue'],
+                    $baseTitle,
+                    $ext
+                );
                 $path = $file->storeAs('ims/mlod/external', $storedName, 'public');
 
                 $newDoc = ImsExternalDocument::create([
@@ -578,7 +597,14 @@ class MlodImportService
                 if ($existing->file_path && Storage::disk('public')->exists($existing->file_path)) {
                     Storage::disk('public')->delete($existing->file_path);
                 }
-                $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+                $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+                $storedName = $this->buildTitledStorageFilename(
+                    'ims/mlod/archive',
+                    (int) $existing->year,
+                    (string) $existing->doc_title,
+                    $ext,
+                    $existing->file_path
+                );
                 $path = $file->storeAs('ims/mlod/archive', $storedName, 'public');
 
                 $existing->update([
@@ -588,7 +614,13 @@ class MlodImportService
                 ]);
                 $matched++;
             } elseif (!empty($defaults['auto_create']) && $baseTitle !== '') {
-                $storedName = time() . '_' . uniqid() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+                $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+                $storedName = $this->buildTitledStorageFilename(
+                    'ims/mlod/archive',
+                    (int) $defaults['year'],
+                    $baseTitle,
+                    $ext
+                );
                 $path = $file->storeAs('ims/mlod/archive', $storedName, 'public');
 
                 $newDoc = ImsArchiveDocument::create([
@@ -1018,6 +1050,86 @@ class MlodImportService
         }
 
         return $clean;
+    }
+
+    /**
+     * Build a clean, readable storage filename for MLOD Internal documents:
+     * e.g. SOP-EUT-02_Rev01.pdf or WIN.EPR.01.001_Rev00.pdf
+     */
+    public function buildInternalStorageFilename(
+        string $docNumber,
+        int $revisionNumber,
+        string $extension = 'pdf',
+        ?string $currentPath = null
+    ): string {
+        $cleanNumber = (string) preg_replace('/[^A-Za-z0-9.-]+/', '-', trim($docNumber));
+        $cleanNumber = (string) preg_replace('/-{2,}/', '-', $cleanNumber);
+        $cleanNumber = trim($cleanNumber, '-.');
+        if ($cleanNumber === '') {
+            $cleanNumber = 'DOC';
+        }
+        if (strlen($cleanNumber) > 120) {
+            $cleanNumber = rtrim(substr($cleanNumber, 0, 120), '-.');
+        }
+
+        $revPart = sprintf('Rev%02d', max(0, $revisionNumber));
+        $baseName = "{$cleanNumber}_{$revPart}";
+        $ext = strtolower(trim($extension, '.')) ?: 'pdf';
+
+        return $this->resolveUniqueStorageFilename('ims/mlod/internal', $baseName, $ext, $currentPath);
+    }
+
+    /**
+     * Build a clean, readable storage filename for MLOD External / Archive documents:
+     * e.g. 2026_Peraturan-BPOM-Keamanan-Pangan.pdf
+     */
+    public function buildTitledStorageFilename(
+        string $directory,
+        int $year,
+        string $docTitle,
+        string $extension = 'pdf',
+        ?string $currentPath = null
+    ): string {
+        $cleanTitle = (string) preg_replace('/[^A-Za-z0-9-]+/', '-', trim($docTitle));
+        $cleanTitle = (string) preg_replace('/-{2,}/', '-', $cleanTitle);
+        $cleanTitle = trim($cleanTitle, '-');
+        if ($cleanTitle === '') {
+            $cleanTitle = 'Dokumen';
+        }
+        if (strlen($cleanTitle) > 100) {
+            $cleanTitle = rtrim(substr($cleanTitle, 0, 100), '-');
+        }
+
+        $baseName = $year > 0 ? "{$year}_{$cleanTitle}" : $cleanTitle;
+        $ext = strtolower(trim($extension, '.')) ?: 'pdf';
+
+        return $this->resolveUniqueStorageFilename(trim($directory, '/'), $baseName, $ext, $currentPath);
+    }
+
+    /**
+     * Ensure target filename does not overwrite an existing different file on disk.
+     */
+    protected function resolveUniqueStorageFilename(
+        string $directory,
+        string $baseName,
+        string $extension,
+        ?string $ignorePath = null
+    ): string {
+        $disk = Storage::disk('public');
+        $candidate = "{$baseName}.{$extension}";
+        $counter = 2;
+
+        while (true) {
+            $fullRelativePath = "{$directory}/{$candidate}";
+            if ($ignorePath !== null && $fullRelativePath === $ignorePath) {
+                return $candidate;
+            }
+            if (!$disk->exists($fullRelativePath)) {
+                return $candidate;
+            }
+            $candidate = "{$baseName}_{$counter}.{$extension}";
+            $counter++;
+        }
     }
 
     protected function normalizeIdentifier(string $value): string
