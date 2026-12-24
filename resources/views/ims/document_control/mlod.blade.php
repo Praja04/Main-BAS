@@ -83,10 +83,10 @@
         </div>
 
         <div
-            class="mb-4 flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs xl:flex-row xl:flex-nowrap xl:items-center xl:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
+            class="mb-4 flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs lg:flex-row lg:items-center lg:justify-between xl:flex-nowrap dark:border-gray-800 dark:bg-white/[0.03]">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 xl:flex-nowrap">
                 <input type="text" id="internalSearch" placeholder="Cari Doc. Number / Title / Dept / PIC..."
-                    class="w-full sm:w-44 xl:w-48 min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                    class="w-full sm:w-52 min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                 <select id="internalStatusFilter"
                     class="w-28 shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                     <option value="">Semua Status</option>
@@ -239,7 +239,7 @@
     <!-- ================= TAB 2: MLOD EXTERNAL ================= -->
     <div id="tabPanelExternal" class="mlod-tab-panel {{ $tab === 'external' ? '' : 'hidden' }}">
         <div
-            class="mb-4 flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs xl:flex-row xl:flex-nowrap xl:items-center xl:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
+            class="mb-4 flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs lg:flex-row lg:items-center lg:justify-between xl:flex-nowrap dark:border-gray-800 dark:bg-white/[0.03]">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 xl:flex-nowrap">
                 <input type="text" id="externalSearch" placeholder="Cari Doc. Title / Source / Year..."
                     class="w-full sm:w-52 xl:w-64 min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">
@@ -391,7 +391,7 @@
     <!-- ================= TAB 3: ARCHIVE ================= -->
     <div id="tabPanelArchive" class="mlod-tab-panel {{ $tab === 'archive' ? '' : 'hidden' }}">
         <div
-            class="mb-4 flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs xl:flex-row xl:flex-nowrap xl:items-center xl:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
+            class="mb-4 flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-xs lg:flex-row lg:items-center lg:justify-between xl:flex-nowrap dark:border-gray-800 dark:bg-white/[0.03]">
             <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 xl:flex-nowrap">
                 <input type="text" id="archiveSearch" placeholder="Cari Doc. Title / Source / Year..."
                     class="w-full sm:w-52 xl:w-64 min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 placeholder:text-gray-400 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white">

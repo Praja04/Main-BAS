@@ -60,7 +60,8 @@ return [
     ],
 
     'jabatan_options' => [
-        'staff' => 'Staff / Operator',
+        'operator' => 'Operator',
+        'staff' => 'Staff',
         'foreman' => 'Foreman',
         'supervisor' => 'Supervisor (SPV)',
         'dept_head' => 'Dept Head (DH)',
