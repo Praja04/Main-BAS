@@ -64,6 +64,7 @@ return [
         'staff' => 'Staff',
         'foreman' => 'Foreman',
         'supervisor' => 'Supervisor',
+        'chief_supervisor' => 'Chief Supervisor',
         'dept_head' => 'Dept Head',
         'mr' => 'Management Representative',
         'fm' => 'Factory Manager',
